@@ -1,0 +1,12 @@
+{
+ "owner": "0x666Fd4F7E262A2bD4aE14bBB2B2eCAe1255C3739",
+ "verifier": "0x4a0897e2A2Ea489Aa93bA7CA107B128F37145047",
+ "acme_wallet": "0xF65bCdfAE88b6C69580aEEA9944248ac23355dB9",
+ "delay_s": 172800,
+ "registry_v2_deploy_tx": "0x412a089c1d6ddeaf5db5e3ac200a97a428d8e40fb399b78eef9975ac091d35c1",
+ "registry_v2": "0x31649fDbe494050a8e5E9E7000f742F8CfA51C1F",
+ "payee_checker_deploy_tx": "0x9106b6c2809716708186cdcd4d114cc1c22742454cdacbf45f2153f74428211d",
+ "payee_checker": "0x28644949de2082150bda5B51783315cedA9F1e3B",
+ "acme_register_tx": "0x7788d10afab0a607c323869376912b2fdeb39e321bd58e386bb49ace8eaf60e9",
+ "acme_eta": 1796068818
+}
