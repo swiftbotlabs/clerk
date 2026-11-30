@@ -8,5 +8,9 @@
  "payee_checker_deploy_tx": "0x9106b6c2809716708186cdcd4d114cc1c22742454cdacbf45f2153f74428211d",
  "payee_checker": "0x28644949de2082150bda5B51783315cedA9F1e3B",
  "acme_register_tx": "0x7788d10afab0a607c323869376912b2fdeb39e321bd58e386bb49ace8eaf60e9",
- "acme_eta": 1796068818
+ "acme_eta": 1796068818,
+ "acme_apply_tx": "0x5dc4a2df2b1711b93b2bb7e9eb0cbd94d576d77edb5052fdc901bdee166e1990",
+ "redirect_propose_tx": "0xb1b98cbfa81fd99fd6ed660619a3cae7b8c1cdac7e2f20df54f04a753d9fa4e8",
+ "pending_verdict": "ChangePending",
+ "redirect_cancel_tx": "0x4cfdce02e248e73422b69b98cb71c7be6e6754b7ef0fc8c54c132adf38a42fd5"
 }
