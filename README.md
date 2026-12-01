@@ -15,6 +15,8 @@ All source-verified on the explorer (27 Nov 2026). The sandbox uses its own PayR
 
 **Try it:** [sandbox](https://clerk-sandbox.swiftbotlab.workers.dev/) (attack the contract, refused on chain) · [approval page](https://clerk.swiftbotlab.workers.dev/) (a held payment + a no-wallet walkthrough; server-rendered, works without JavaScript) · [extractor demo](https://clerk-sandbox.swiftbotlab.workers.dev/extract?sample=injection) · demo video (3:01) https://youtu.be/WpnxGX7nYnM.
 
+![The approval page: a held payment waiting for the controller, every number next to the invoice line behind it](media/walkthrough/1-approval-page-desktop.png)
+
 **Adversarial eval on PayRunV3:** [160 attack and control invoices on Aevum testnet: 130 of 130 attack lines refused by the contract, 0 wrong payments, 55 of 55 genuine invoices paid even with a fully compromised model, 313 transactions](e2e/adversarial/TESTNET-EVAL-V3b.md) (`make judge-rerun-v3b`, read-only; the run before the source fallback, 30 of 55 genuine paid: [TESTNET-EVAL-V3.md](e2e/adversarial/TESTNET-EVAL-V3.md)). **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) (written for PayRunV2 + the clerk's key as a Kernel permission; PayRunV3 adds [vendor-signed invoices](#vendor-signed-invoices-payrunv3) on the same path).
 
 ## Judge walkthrough: 5 steps, about 5 minutes, no wallet needed
