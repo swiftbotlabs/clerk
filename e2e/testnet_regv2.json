@@ -12,5 +12,20 @@
  "acme_apply_tx": "0x5dc4a2df2b1711b93b2bb7e9eb0cbd94d576d77edb5052fdc901bdee166e1990",
  "redirect_propose_tx": "0xb1b98cbfa81fd99fd6ed660619a3cae7b8c1cdac7e2f20df54f04a753d9fa4e8",
  "pending_verdict": "ChangePending",
- "redirect_cancel_tx": "0x4cfdce02e248e73422b69b98cb71c7be6e6754b7ef0fc8c54c132adf38a42fd5"
+ "redirect_cancel_tx": "0x4cfdce02e248e73422b69b98cb71c7be6e6754b7ef0fc8c54c132adf38a42fd5",
+ "vendors": {
+  "2": {
+   "name": "Globex Corporation",
+   "wallet": "0x8823e5655a598014D2741fed72759F703295bD47",
+   "eta": 1796461908
+  },
+  "3": {
+   "name": "Initech LLC",
+   "wallet": "0xBDDCfefA75E8Ebf2E2E13fD503e505e4C3d8f4e3",
+   "eta": 1796461914
+  }
+ },
+ "v2_register_tx": "0x36501306900200ee5fbb6dbedc2908fd80ff32f157c16aa597c679861b414869",
+ "v3_register_tx": "0xa5ccfeeafa1462898b545b3e5ba08aaa879abe7ee34e592597a132a22dd7b8ea",
+ "vendors_apply_after": 1796461914
 }
