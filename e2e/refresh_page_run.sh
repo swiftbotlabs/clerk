@@ -78,6 +78,18 @@ if [ $KIND = v2 ]; then
   # a pending change for Acme that this refresh did not propose (or to another wallet) is a red flag: stop
   if [ -z "$(get rf_propose_tx)" ] && [ "$(reg_pending | awk '{print $2}')" != 0 ]; then echo "Acme has a pending wallet change this refresh did not make: $(reg_pending)"; exit 1; fi
   echo "refresh on VendorRegistryV2: PHASE=$PHASE"
+  # a start kills the live held run for 48 h: refuse while an open run is still held and payable for more than 24 h (a scheduled
+  # refresh that was meant for the earlier instance can't cut the live run short by accident); FORCE_START=1 overrides
+  if [ "$PHASE" = start ] && [ "${FORCE_START:-0}" != 1 ]; then
+    NOWT=$(cast block latest --field timestamp --rpc-url "$R" | tr -d '[:space:]'); NR=$(cast call $V3 'runCount()(uint256)' --rpc-url "$R" | awk 'NR==1{print $1}')
+    for ((i=1;i<=NR;i++)); do
+      RR=$(cast call $V3 'runs(uint256)(uint8,address,uint64,uint128,uint32)' $i --rpc-url "$R"); [ "$(echo "$RR" | awk 'NR==1{print $1}')" = 1 ] || continue
+      UNTIL=$(( $(echo "$RR" | awk 'NR==3{print $1}') + 7*86400 ))
+      CANI=$(cast call $V3 'canExecute(uint256)(bool,uint256,uint8,uint64)' $i --rpc-url "$R" | head -3 | awk '{print $1}' | tr '\n' ' ')
+      case "$CANI" in "false 0 1 "|"false 0 2 ") if [ $UNTIL -gt $((NOWT + 86400)) ]; then
+        echo "REFUSED: run $i is HELD and payable until $(python3 -c "import sys,datetime as d;print(d.datetime.fromtimestamp(int(sys.argv[1]),d.timezone.utc).strftime('%Y-%m-%d %H:%MZ'))" $UNTIL); a start now would leave no held run for 48 h. Start within 24 h of that, or FORCE_START=1"; exit 1; fi;; esac
+    done
+  fi
 fi
 echo "refresh: PayRunV3 $V3, registry $REG ($KIND), Acme $ACME (now $(wallet_now)), runCount $(cast call $V3 'runCount()(uint256)' --rpc-url "$R" | first)"
 echo "  gas: owner EOA $(cast balance $OWNER --ether --rpc-url "$R"), clerk $(cast balance $CLERK --ether --rpc-url "$R"), registry owner $(cast balance $REGOWNER --ether --rpc-url "$R") tQDAY"
