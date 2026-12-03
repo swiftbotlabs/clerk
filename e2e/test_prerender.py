@@ -229,6 +229,30 @@ class Render(unittest.TestCase):
             self.assertIn(want, text)
         self.assertNotIn("PayRunV3 run 1 staged", text)
 
+    def test_registry_v2_instance_record(self):
+        """r16: the page's PayRunV3 on VendorRegistryV2: the record names it, the 48 h refresh steps and the earlier instance."""
+        tmp = Path(tempfile.mkdtemp()) / "v3.json"
+        h = lambda c: "0x" + c * 64
+        tmp.write_text(json.dumps({"payrun_v3": "0x" + "ab" * 20, "registry": "0x31649fDbe494050a8e5E9E7000f742F8CfA51C1F",
+                                   "registry_name": "VendorRegistryV2", "previous_payrun_v3": "0x1447B820a51bb83FC58fB13BF3b8c791361C682b",
+                                   "payrun_v3_deploy_tx": h("1"), "setup_tx": h("2"), "stage_run": "2", "stage_tx": h("7"),
+                                   "last_refresh": {"reject_tx": h("3"), "suspend_tx": h("4"), "observe_tx": h("5"), "propose_tx": h("8"),
+                                                    "apply_tx": h("9"), "run": 2}}))
+        old = prerender.V3PAGE
+        try:
+            prerender.V3PAGE = tmp
+            chain = FakeChain({(V2, 1): (3, NOW - 100)}, {})
+            _, _, text = self.render(chain, [LOOKALIKE], [item(1, 1699, "Globex Logistics", "100000", "G-80", "n")])
+        finally:
+            prerender.V3PAGE = old
+        for want in ("vendors in VendorRegistryV2: every wallet change waits 48 hours in public", "Hold restart: Acme suspended in the VendorRegistryV2: 0x44444444",
+                     "proposed again in VendorRegistryV2 (public for 48 hours; the verifier could cancel it): 0x88888888",
+                     "Applied after the 48-hour timelock: the contract holds Acme again: 0x99999999",
+                     "(held: Acme was suspended in VendorRegistryV2 and its same wallet applied again after the 48-hour timelock",
+                     "PayRunV3 and VendorRegistryV2: see the README deployments table", "(history)"):
+            self.assertIn(want, text)
+        self.assertNotIn("reinstated with the same wallet", text)
+
     def test_page_keeps_csp_and_external_script(self):
         page = (Path(__file__).resolve().parent.parent / "web/index.html").read_text()
         self.assertRegex(page, r"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self';")

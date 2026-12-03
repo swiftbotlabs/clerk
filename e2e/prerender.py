@@ -180,17 +180,24 @@ def record() -> str:
     t3 = v3page()
     lr = t3.get("last_refresh") or {}
     run = str(t3.get("stage_run") or "1")
-    why = ("Acme was suspended and reinstated in the VendorRegistry just before, which the contract treats as a payee change"
+    rn = t3.get("registry_name") or "VendorRegistry"   # "VendorRegistryV2" for the r16 instance (e2e/deploy_v3_reg2.sh)
+    v2 = rn == "VendorRegistryV2"
+    why = (f"Acme was suspended in {rn} and its same wallet applied again after the 48-hour timelock, which the contract treats as a payee change"
+           if lr.get("apply_tx") else f"Acme was suspended and reinstated in the {rn} just before, which the contract treats as a payee change"
            if lr else "the payee is new to this contract")
-    for label, key in (("PayRunV3 deployed for this page (vendor-signed invoices; vendors in our own VendorRegistry)", "payrun_v3_deploy_tx"),
+    deployed = ("PayRunV3 deployed for this page (vendor-signed invoices; vendors in VendorRegistryV2: every wallet change waits 48 hours "
+                "in public and a second key can cancel it)" if v2 else "PayRunV3 deployed for this page (vendor-signed invoices; vendors in our own VendorRegistry)")
+    for label, key in ((deployed, "payrun_v3_deploy_tx"),
                        ("PayRunV3 set up by the owner's smart account (allowance, the clerk's session, Acme signs its invoices)", "setup_tx")):
         if t3.get(key):
             rows.append((label, t3[key]))
     # a refresh (e2e/refresh_page_run.sh) keeps one live held run: the latest one's steps, in order
     for label, key in (("Earlier PayRunV3 run(s) rejected by the owner's smart account before a fresh demo run (nothing was paid)", "reject_tx"),
-                       ("Hold restart: Acme suspended in the VendorRegistry", "suspend_tx"),
+                       (f"Hold restart: Acme suspended in the {rn}", "suspend_tx"),
                        ("The page's PayRunV3 records the suspension (observePayee)", "observe_tx"),
-                       ("Acme reinstated with the same wallet: the contract holds it again", "reinstate_tx")):
+                       ("Acme reinstated with the same wallet: the contract holds it again", "reinstate_tx"),
+                       ("Acme's same wallet proposed again in VendorRegistryV2 (public for 48 hours; the verifier could cancel it)", "propose_tx"),
+                       ("Applied after the 48-hour timelock: the contract holds Acme again", "apply_tx")):
         if lr.get(key):
             rows.append((label, lr[key]))
     if t3.get("stage_tx"):
@@ -200,12 +207,15 @@ def record() -> str:
         ok = tx_ok(h)
         lis.append(f'<li>{esc(label)}: <a href="{EXPLORER}/tx/{esc(h)}">{esc(h[:10])}…</a>'
                    f'{"" if ok else " (could not read its receipt at build time)"}</li>')
+    prev = t3.get("previous_payrun_v3", "")
+    prev = (f'the earlier page <a href="{EXPLORER}/address/{esc(prev)}">PayRunV3</a> on the first VendorRegistry (history), '
+            if re.fullmatch(r"0x[0-9a-fA-F]{40}", prev) else "")
     v3 = (f'<a href="{EXPLORER}/address/{esc(t3["payrun_v3"])}">PayRunV3</a> and its '
-          f'<a href="{EXPLORER}/address/{esc(t3["registry"])}">VendorRegistry</a>, ') if t3 else ""
+          f'<a href="{EXPLORER}/address/{esc(t3["registry"])}">{esc(rn)}</a>, {prev}') if t3 else ""
     return ("<h2>On Aevum testnet</h2><p>Every step below is a transaction you can open on the explorer. Contracts: "
             f'{v3}<a href="{EXPLORER}/address/0x89d14Bf88D8dF1AB8b0F520414fbbC9e1d69F541">PayRunV2</a>, '
             f'<a href="{EXPLORER}/address/0x2EE29a167CDDb964aAB9C899ea9Ae89847e3Da98">PayRun</a>, '
-            f'<a href="{EXPLORER}/address/0x4Ea16B1bb18005344FC77491F3809a47C74c01a4">ClerkStagePolicy</a> (verified source{"; PayRunV3 and VendorRegistry: see the README deployments table" if t3 else ""}).</p>'
+            f'<a href="{EXPLORER}/address/0x4Ea16B1bb18005344FC77491F3809a47C74c01a4">ClerkStagePolicy</a> (verified source{f"; PayRunV3 and {esc(rn)}: see the README deployments table" if t3 else ""}).</p>'
             f'<section id="record" class="item"><ul class="rec">{"".join(lis)}</ul></section>')
 
 

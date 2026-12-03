@@ -22,7 +22,8 @@ function sb() {
   return makeSandbox({ version: VERSION, rpc: RPC, chainId: 44005, payrun: st.payrun, registry: VERSION === 'v3' ? st.registry : '0xF45E7f39Caba1d2055f613970575a7e7069636Be', token: TUSD,
     keys: Object.fromEntries(ROLES_FOR[VERSION].map((k) => [k, keys[k]])),
     vendors: { acme: { id: st.acme_id, name: st.acme_name }, hijack: { id: st.hijack_id, name: st.hijack_name }, new: { id: st.new_id, name: st.new_name } },
-    paidInvoiceHash: st.paid_invoice_hash, minBalanceWei: 1_000_000_000_000_000n });
+    paidInvoiceHash: st.paid_invoice_hash, minBalanceWei: 1_000_000_000_000_000n,
+    ...(st.registry_kind === 'v2' ? { registryV2: true, forkWarp: true } : {}) });   // r16: deploy.mjs --registry-v2 (fork only)
 }
 
 test('attacks on the fork', { skip }, async (t) => {

@@ -70,9 +70,11 @@ const V1_ABI = [
   { type: 'function', name: 'tokenURI', stateMutability: 'view', inputs: [{ type: 'uint256' }], outputs: [{ type: 'string' }] },
 ];
 
-const chain = { id: 44005, name: 'aevum', nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }, rpcUrls: { default: { http: [rpc] } } };
+const pub0 = createPublicClient({ transport: http(rpc, { timeout: 30_000, retryCount: 1 }) });
+const CID = await pub0.getChainId();   // 440050 = the approval page's local fork chain (e2e/page_fork_v3.sh); only on a local RPC
+if (!(CID === 44005 || (CID === 440050 && rpc !== TESTNET))) die('chain id is not 44005');
+const chain = { id: CID, name: 'aevum', nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }, rpcUrls: { default: { http: [rpc] } } };
 const pub = createPublicClient({ chain, transport: http(rpc, { timeout: 30_000, retryCount: 1 }) });
-if ((await pub.getChainId()) !== 44005) die('chain id is not 44005');
 const gp = await pub.getGasPrice();
 if (gp > 5_000_000_000n) die('gas price above 5 gwei');
 
@@ -243,7 +245,9 @@ if (phase === 'check') {
   if ((await read('delay')) !== DELAY || (await read('verifier')) !== st.verifier) die('registry config changed');
   const w = await read('getAgentWallet', [1n]); const [pw, eta] = await read('pendingWallet', [1n]);
   console.log(`registry ${st.registry_v2}: Acme wallet ${w}, pending ${pw} eta ${eta}`);
-  if (st.redirect_cancel_tx ? (w !== st.acme_wallet || eta !== 0n) : (w !== '0x0000000000000000000000000000000000000000' || pw !== st.acme_wallet)) die('registry state does not match the recorded phase');
+  const refreshing = st.redirect_cancel_tx && w === '0x0000000000000000000000000000000000000000' && (pw === st.acme_wallet || eta === 0n);
+  if (refreshing) console.log('Acme is suspended for a page refresh (e2e/refresh_page_run.sh PHASE=start); its same wallet is pending or not yet proposed');
+  if (!refreshing && (st.redirect_cancel_tx ? (w !== st.acme_wallet || eta !== 0n) : (w !== '0x0000000000000000000000000000000000000000' || pw !== st.acme_wallet))) die('registry state does not match the recorded phase');
   const c = await verdict(CANON_REG, CANON_PAYRUN, 1n, st.acme_wallet);
   console.log(`PayeeChecker on the canonical VendorRegistry + PayRunV3 for Acme: ${c.verdict}`);
   const bad = await verdict(CANON_REG, CANON_PAYRUN, 1n, REDIRECT);

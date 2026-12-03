@@ -66,6 +66,10 @@ if (args[0] === '--gen-keys') {
 
 const FORK = args.includes('--fork'), TESTNET = args.includes('--testnet');
 if (FORK === TESTNET) die('pass exactly one of --fork / --testnet');
+// r16 --registry-v2 (fork rehearsal only): the V3 sandbox on a VendorRegistryV2 (owner = registrar, verifier = the sandbox owner,
+// 48 h timelock); each vendor's wallet is applied after the fork's clock is warped past the delay. Never on testnet.
+const REGV2 = args.includes('--registry-v2');
+if (REGV2 && !(V3 && FORK)) die('--registry-v2 is a fork-only V3 rehearsal');
 const rpc = opt('--rpc', TESTNET ? TESTNET_RPC : 'http://127.0.0.1:18546');
 if (FORK && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(rpc)) die('fork mode needs a local anvil RPC');
 if (TESTNET && rpc !== TESTNET_RPC) die('testnet mode only talks to ' + TESTNET_RPC);
@@ -126,8 +130,8 @@ const REGART = (n) => JSON.parse(readFileSync(new URL(`../contracts/out/${n}.sol
 let REGADDR = REG;
 if (V3) {
   if (!st.registry) {
-    const art = REGART('VendorRegistry');
-    const hash = await W('funder').deployContract({ abi: art.abi, bytecode: art.bytecode.object, args: [A.registrar.address], type: 'legacy' });
+    const art = REGART(REGV2 ? 'VendorRegistryV2' : 'VendorRegistry');
+    const hash = await W('funder').deployContract({ abi: art.abi, bytecode: art.bytecode.object, args: REGV2 ? [A.registrar.address, A.owner.address, 48n * 3600n] : [A.registrar.address], type: 'legacy' });
     const r = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
     if (r.status !== 'success' || !r.contractAddress) die('VendorRegistry deploy failed');
     put('registry_deploy_tx', hash); put('registry', r.contractAddress); put('registry_block', r.blockNumber);
@@ -141,7 +145,8 @@ for (const [v, [role, name]] of Object.entries(VENDORS)) {
     const doc = { type: 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1', name, description: 'Clerk public sandbox vendor (testnet only)' };
     const uri = 'data:application/json;base64,' + Buffer.from(JSON.stringify(doc)).toString('base64');
     const r = await tx('registrar', `${v}_register`, { address: REGADDR, abi: VENDOR_REGISTRY_ABI, functionName: 'register', args: [uri, A[role].address] });
-    const ev = parseEventLogs({ abi: VENDOR_REGISTRY_ABI, logs: r.logs }).find((l) => l.eventName === 'Registered' && l.args.wallet === A[role].address);
+    const ev = REGV2 ? parseEventLogs({ abi: REGART('VendorRegistryV2').abi, logs: r.logs }).find((l) => l.eventName === 'AgentWalletProposed' && l.args.to === A[role].address)
+      : parseEventLogs({ abi: VENDOR_REGISTRY_ABI, logs: r.logs }).find((l) => l.eventName === 'Registered' && l.args.wallet === A[role].address);
     if (!ev) die(`${v}: no Registered event`);
     put(`${v}_id`, ev.args.agentId); put(`${v}_name`, name);
     continue;
@@ -151,6 +156,15 @@ for (const [v, [role, name]] of Object.entries(VENDORS)) {
   const r = await tx(role, `${v}_register`, { address: REG, abi: REGISTRY_ABI, functionName: 'register', args: [uri] });
   const t = parseEventLogs({ abi: REGISTRY_ABI, logs: r.logs }).find((l) => l.eventName === 'Transfer' && l.args.to === A[role].address);
   put(`${v}_id`, t.args.tokenId); put(`${v}_name`, name);
+}
+
+if (REGV2 && !st.regv2_applied) {   // fork only: pass the 48 h timelock, then apply each vendor's proposed wallet
+  const V2ABI = REGART('VendorRegistryV2').abi;
+  const eta = Math.max(...await Promise.all(Object.keys(VENDORS).map(async (v) => Number((await pub.readContract({ address: REGADDR, abi: V2ABI, functionName: 'pendingWallet', args: [BigInt(st[`${v}_id`])] }))[1]))));
+  const t = Number((await pub.getBlock()).timestamp);
+  if (eta > t) { await pub.request({ method: 'evm_increaseTime', params: [eta - t + 1] }); await pub.request({ method: 'evm_mine', params: [] }); }
+  for (const v of Object.keys(VENDORS)) await tx('registrar', `${v}_apply`, { address: REGADDR, abi: V2ABI, functionName: 'applyAgentWallet', args: [BigInt(st[`${v}_id`])] });
+  put('regv2_applied', true); put('registry_kind', 'v2');
 }
 
 // ---- 2. PayRunV2 / PayRunV3 (same artifact as the main deployment / the eval)

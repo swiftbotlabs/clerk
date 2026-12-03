@@ -5,6 +5,7 @@
 //   HELD_TEXT='regex'      the held run's explanation must match (e.g. "can be paid until")
 //   HEADLINE='regex'       the headline must match
 //   WALK=1                 the no-wallet walkthrough must still run 4 steps and end "Paid" (simulation)
+//   SIM_LABEL=regex        r16: the walkthrough box (#simContract) must match, e.g. "VendorRegistryV2 .*48 hours"
 //   V3_ADDR=0x…            the page's PayRunV3 (article keys use its first 8 hex)
 //   HISTORY=N              r9: exactly N earlier-contract runs, all inside a CLOSED #history toggle, none outside (0 = no toggle)
 // Fails (exit 1) on any miss, any page error or dialog, or any JSON-RPC call that is not a read.
@@ -69,6 +70,12 @@ let failed = 0; const fail = (m) => { console.log('PAGE STATE FAIL: ' + m); fail
       if (/PayRunV2|earlier/.test(head)) fail('the headline mentions an earlier contract');
     }
     await p.screenshot({ path: `${OUT}/page-state-${process.env.TAG || 'x'}.png`, fullPage: false });
+    if (process.env.SIM_LABEL) {   // r16: the walkthrough box names the contract and registry it runs on (VendorRegistryV2 + 48 h)
+      await p.waitForFunction(() => /\(vendors from/.test(document.querySelector('#simContract')?.innerText || ''), null, { timeout: 60_000 }).catch(() => {});
+      const lab = await p.innerText('#simContract').catch(() => '');
+      console.log('walkthrough contract:', lab);
+      if (!new RegExp(process.env.SIM_LABEL).test(lab)) fail(`walkthrough label "${lab}" !~ /${process.env.SIM_LABEL}/`);
+    }
     if (process.env.WALK === '1') {
       await p.waitForSelector('#simNext:not([hidden])', { timeout: 60_000 });
       for (let i = 1; i <= 4; i++) {

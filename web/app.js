@@ -300,9 +300,12 @@ async function simLabel() {
   const payrun = simPayrun(); const el = $('#simContract'); if (!payrun || !el) return;
   const ex = CHAINS[chainId]?.explorer, link = (a, t) => ex ? `<a href="${ex}/address/${esc(a)}">${esc(t)}</a>` : esc(t);
   let reg = ''; try { reg = await pub().readContract({ address: payrun, abi: SIM_REG_ABI, functionName: 'registry' }); } catch {}
-  el.innerHTML = link(payrun, cname(payrun) + ' ' + short(payrun)) + (cname(payrun) === 'PayRunV3' && isAddr(reg) ? ` (vendors from Clerk's VendorRegistry ${link(reg, short(reg))})` : '');
+  // VendorRegistryV2 has delay() (the timelock on wallet changes); the first VendorRegistry has not
+  let delay = 0n; try { if (isAddr(reg)) delay = await pub().readContract({ address: reg, abi: SIM_REG_ABI, functionName: 'delay' }); } catch {}
+  const rn = delay > 0n ? `VendorRegistryV2 ${link(reg, short(reg))}, where every wallet change waits ${Number(delay) / 3600} hours in public` : `VendorRegistry ${link(reg, short(reg))}`;
+  el.innerHTML = link(payrun, cname(payrun) + ' ' + short(payrun)) + (cname(payrun) === 'PayRunV3' && isAddr(reg) ? ` (vendors from Clerk's ${rn})` : '');
 }
-const SIM_REG_ABI = parseAbi(['function registry() view returns (address)']);
+const SIM_REG_ABI = parseAbi(['function registry() view returns (address)', 'function delay() view returns (uint64)']);
 simLabel();
 $('#simNext').hidden = false;
 $('#simNext').addEventListener('click', simNext);

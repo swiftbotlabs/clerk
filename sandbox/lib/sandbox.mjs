@@ -65,6 +65,11 @@ export const VENDOR_REGISTRY_ABI = parseAbi([
   'event AgentWalletSet(uint256 indexed agentId, address indexed from, address indexed to)',
   'error NotOwner()', 'error UnknownAgent(uint256 agentId)', 'error ZeroAddress()', 'error SameWallet(uint256 agentId, address wallet)',
 ]);
+/** r16, fork rehearsals only: VendorRegistryV2's write side (a wallet change is proposed, then applied after `delay`). */
+export const VENDOR_REGISTRY_V2_ABI = parseAbi([
+  'function proposeAgentWallet(uint256 agentId, address wallet)', 'function applyAgentWallet(uint256 agentId)', 'function delay() view returns (uint64)',
+  'function pendingWallet(uint256) view returns (address wallet, uint64 eta)', 'error TooEarly(uint64 eta)', 'error NothingPending()',
+]);
 export const ERC20_ABI = parseAbi(['function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)',
   'function approve(address,uint256) returns (bool)', 'function transfer(address,uint256) returns (bool)']);
 
@@ -135,6 +140,10 @@ export function makeSandbox(cfg) {
   const maxGasPrice = BigInt(cfg.maxGasPriceWei ?? 5_000_000_000n), minBalance = BigInt(cfg.minBalanceWei ?? 50_000_000_000_000_000n);
 
   const V3 = cfg.version === 'v3';
+  // r16: a V3 sandbox on VendorRegistryV2 exists only on a local fork (the registrar's re-point is a 48 h proposal; the fork warps the
+  // clock to apply it). The public Worker never sets this: its sandbox keeps its own instant VendorRegistry.
+  const REGV2 = Boolean(cfg.registryV2);
+  if (REGV2 && !(V3 && cfg.forkWarp && /^http:\/\/127\.0\.0\.1:\d+$/.test(cfg.rpc))) throw new SandboxError('registryV2 needs v3, forkWarp and a local fork RPC');
   if (cfg.version !== undefined && !['v2', 'v3'].includes(cfg.version)) throw new SandboxError('unknown sandbox version');
   const read = (functionName, args = []) => pub.readContract({ address: cfg.payrun, abi: PAYRUN_ABI, functionName, args });
   const registered = (id) => pub.readContract({ address: cfg.registry, abi: REGISTRY_ABI, functionName: 'getAgentWallet', args: [BigInt(id)] });
@@ -250,6 +259,15 @@ export function makeSandbox(cfg) {
   /** The vendor key re-points its ERC-8004 wallet to a fresh address (EIP-712 consent signed by the new wallet). */
   async function repoint(step, vendorKey, agentId) {
     const nw = privateKeyToAccount(generatePrivateKey());
+    if (REGV2) {   // fork only: the registrar proposes, the fork's clock passes the 48 h timelock, anyone applies
+      const p = await send('registrar', cfg.registry, VENDOR_REGISTRY_V2_ABI, 'proposeAgentWallet', [BigInt(agentId), nw.address], gasRegistry);
+      if (p.status !== 'success') return { step, from: 'registrar', expect: 'wallet change proposed', sent: true, hash: p.hash, status: p.status, fault: true };
+      const delay = await pub.readContract({ address: cfg.registry, abi: VENDOR_REGISTRY_V2_ABI, functionName: 'delay' });
+      await pub.request({ method: 'evm_increaseTime', params: [Number(delay) + 1] }); await pub.request({ method: 'evm_mine', params: [] });
+      const tx = await send('registrar', cfg.registry, VENDOR_REGISTRY_V2_ABI, 'applyAgentWallet', [BigInt(agentId)], gasRegistry);
+      return { step, from: 'registrar', expect: 'wallet changed (proposed, applied after the timelock)', sent: true, hash: tx.hash, proposeHash: p.hash, status: tx.status,
+        block: tx.block, gasUsed: tx.gasUsed, newWallet: nw.address, fault: tx.status !== 'success' || (await registered(agentId)).toLowerCase() !== nw.address.toLowerCase() };
+    }
     if (V3) {   // our VendorRegistry: only its owner (the payer's registrar key) changes a wallet; the PayRun sees a payee change
       const tx = await send('registrar', cfg.registry, VENDOR_REGISTRY_ABI, 'setAgentWallet', [BigInt(agentId), nw.address], gasRegistry);
       return { step, from: 'registrar', expect: 'wallet changed', sent: true, hash: tx.hash, status: tx.status, block: tx.block, gasUsed: tx.gasUsed,

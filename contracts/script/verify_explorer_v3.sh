@@ -11,6 +11,7 @@
 #   STATE=<deploy state json> script/verify_explorer_v3.sh [--check|--status]
 #        the r7 deployments instead: sandbox/sandbox-testnet-v3.json (VendorRegistry + PayRunV3) or e2e/testnet_v3page.json
 #        (the page's PayRunV3), or e2e/testnet_regv2.json (VendorRegistryV2 + PayeeChecker, r10), or a testnet_eval.mjs --payrun v3 state (its registry + both PayRunV3, r9b). Constructor args = the deploy tx input minus the repo's creation code, which must be its prefix.
+#        (r16: e2e/testnet_v3page-reg2.json = the page PayRunV3 on VendorRegistryV2, before the switch; the live file after it)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RPC=${AEVUM_RPC:-https://rpc-test.qday.info}
