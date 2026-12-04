@@ -34,10 +34,18 @@ PY
 else
   rm -f docs/report-v3.json
 fi
+# r17 key challenge page (docs/key/): only once the challenge is deployed (e2e/testnet_challenge_public.json = challenge.mjs --phase public).
+# The data file keeps public values only; sandbox/key_page_data.mjs refuses a key that is not the clerk's.
+KC=${CLERK_CHALLENGE:-e2e/testnet_challenge_public.json}
+rm -rf docs/key
+if [ -f "$KC" ]; then
+  mkdir -p docs/key && cp web/key/index.html web/key/key.js docs/key/
+  KCA=$(realpath "$KC"); (cd sandbox && node key_page_data.mjs "$KCA" ../docs/key/challenge.json)
+fi
 # Response headers for Cloudflare static assets (the page also carries the same CSP as a meta tag; frame-ancestors only works here)
 cat > docs/_headers <<'EOF'
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc-test.qday.info; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc-test.qday.info https://explorer-test.qday.info; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
