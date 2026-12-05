@@ -27,5 +27,7 @@
  },
  "v2_register_tx": "0x36501306900200ee5fbb6dbedc2908fd80ff32f157c16aa597c679861b414869",
  "v3_register_tx": "0xa5ccfeeafa1462898b545b3e5ba08aaa879abe7ee34e592597a132a22dd7b8ea",
- "vendors_apply_after": 1796461914
+ "vendors_apply_after": 1796461914,
+ "v2_apply_tx": "0x1fd83d27e29144ddbdd0453eb5dbf69ac216c22c22467afd42f990efe7da8a44",
+ "v3_apply_tx": "0x9bfc92af727a9e2f7c69d076f7d4e5ec9cef09f414407a7e9da9c2d9badaae19"
 }
