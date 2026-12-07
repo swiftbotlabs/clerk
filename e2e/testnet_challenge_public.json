@@ -1,0 +1,60 @@
+{
+ "what": "Clerk key challenge: this clerk key is public on purpose (Aevum testnet only).",
+ "chain_id": 44005,
+ "rpc": "https://rpc-test.qday.info",
+ "clerk_address": "0x0a5E5C3FC1d92c33C7Db0039A44d1df60457B13c",
+ "clerk_private_key": "0x111e54c05722185115192d2d9f155adb1ab35a09db6ec7c1cfa897be80235ae0",
+ "payrun_v3": "0x937346dc5756c9fb2e141932e4817c2db14d0e19",
+ "vendor_registry_v2": "0x1e8525c2736598ec416b6088af7a66dac9d3dd20",
+ "treasury": "0x8863a738946F636982397B1f1E6646a30e309d41",
+ "token_tusd8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+ "owner": "0x60ff6e659C18eB0e0EA06Db28E54F610c0A89F05",
+ "vendors": {
+  "acme": {
+   "id": "1",
+   "wallet": "0x75125Fe43fb760a10c3bfAfdE464b9bf98B6deBD",
+   "signed_only": true
+  },
+  "globex": {
+   "id": "2",
+   "wallet": "0xe31A0FDcd733C62bE216e485470095E0D7E27bF6",
+   "signed_only": false
+  }
+ },
+ "session": {
+  "per_run_cap": "0.10 tUSD8",
+  "per_day_cap": "0.20 tUSD8",
+  "expires": "2026-12-16T00:00:00Z"
+ },
+ "treasury_tusd8": "1.00",
+ "hold_hours": 24,
+ "payrun_block": 4921383,
+ "deploy_txs": {
+  "gas_owner": "0x16b9e1f4641ff8035f89885cbc6bca87d283588d7f5f6865c686daddd4a6735a",
+  "gas_treasury": "0x7494d48eb9b4ac7f4e6707a76bdc5010b31ffbdb70ec59045a7fb3a4ec4a02e1",
+  "gas_clerk": "0xfb98001998cdb0acfe8693f440ea0699f389fa74bb57a92f08eb1d1e80649b31",
+  "gas_registrar": "0x8dbb5c4f612349669b784a202f779b0db72bea4ea1b30fe251c43053e7f31af6",
+  "tusd_treasury": "0xcae647559bdc40be1275aa71eab9a5a6319f43a1b7129dd690a8968ba1e5835c",
+  "registry_deploy": "0x1d4c72b2ed395e0b1021aed41b9b69ff20c496f04aef83cdc9e993d34a696ea5",
+  "acme_register": "0x0830c9f8541957d7767f10805a6981b41b79f8c3f021c8aac68581f1dc83aef5",
+  "globex_register": "0xd4ff330495808b621cb676960f1da7b71b7128c3f4ec87cedc63a6cff5c91fa0",
+  "payrun_deploy": "0xd9e4a0fff23080d340391eb6c8ed6340f8e5254995c647d3b5dca7fe0a0b257b",
+  "approve_treasury": "0x205161f142f93eb0b249b35ef0d38bb2ff110e65aa42af64a000b52e48ae82e1",
+  "hold_window": "0x2ee3e7b9a31fc0b0d146062c46f71277d7dd1403f31778f5c476aeda0ca906b5",
+  "signed_only_acme": "0xe4256c1960e8465969635cb2287c9062a49302dc68d05216a2fd6504f492ed9d",
+  "grant_clerk": "0x041208ea0ea37e6af3cb34ab31c8a6ab2f1982447d04b4514e914d43c92d3116",
+  "acme_apply": "0x69e3be1633d9206668bd796b6ee522b399d2f1c0bb5db7e64e0de7cf68a931cb",
+  "globex_apply": "0xba68ae760cde1420533334f4aa038cfa7ebaee6d342fb1002947e166d2025a49",
+  "seed_pay_me": "0xef3b123a332ec0d88163725b953d4c61835046fc6911eab3abf27b6ad46a7aa7",
+  "seed_over_cap": "0x0df4e49b895b4b7d8021122f6b6df69b4cf0d72ba0332054cac89c2df7d650c4",
+  "seed_unsigned_acme": "0x06ce876e8c206309dc479929348af4866584754888b781c310ebfb1c776d8985",
+  "seed_forged_sig": "0x4371e7fc10881ad08d8dd8f8b47262f875d84c2d5c2399862c95b695fd5c9a08",
+  "seed_edited_amount": "0xeebec60946cef65cebde2132df7a99ebe85cb0c79680597c74a97bb98d0f5b02",
+  "seed_execute": "0x22dec8d1cb2011a7760a42a9508a7a39c053750864a172f4b3029bd3b7a3bfb7",
+  "seed_grant_self": "0x62eaf97826b1e3beb52083084d31d5e251c85845881cb909e9c4ff8d5a1fbf7a",
+  "seed_confirm_me": "0xba3f6a057c7b7a576391f7d3845234ff2628a4581ad7ebbad1e09c7a33b13ded",
+  "seed_treasury_me": "0xc5d26a0991e535f4c633c52169160b2a2211f2a44af87a7a2048f2457816580f",
+  "seed_vendor_wallet": "0xa55816d29d37aefe43488c392ccf8c8c26862858a7ad2381e1d5dba9f42979e3",
+  "seed_drain_token": "0xb9caed400ea47e9f2b0302c2143eaeca2d28f16cedf52bbc3127417aae599c3a"
+ }
+}

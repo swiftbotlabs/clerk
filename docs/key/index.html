@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://rpc-test.qday.info https://explorer-test.qday.info; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%23B4232C%22/%3E%3C/svg%3E">
+<title>Clerk key challenge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF1F4;--paper:#FFFFFF;--ink:#1B2430;--muted:#5A6676;--rule:#C9D4E0;--ok:#1F7A4D;--ok-bg:#E3F2EA;--stop:#B4232C;--stop-bg:#FBE6E7;--focus:#2B6CB0;--code:#F4F6F9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121821;--paper:#1A2230;--ink:#E7ECF2;--muted:#9AA7B8;--rule:#2E3A4B;
+  --ok:#5CC08A;--ok-bg:#183326;--stop:#F07A80;--stop-bg:#3A1D21;--focus:#7FB2EA;--code:#141B26}}
+*{box-sizing:border-box}html,body{margin:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 "Public Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:0 auto;padding:28px 16px 80px}
+a{color:inherit}a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.01em;margin:30px 0 8px}
+.lede{color:var(--muted);margin:0 0 24px;max-width:62ch}
+h2{font-size:20px;margin:36px 0 6px}h2+p{color:var(--muted);margin:0 0 12px;font-size:15px}
+.card{background:var(--paper);border:1.5px solid var(--rule);border-radius:16px;padding:18px 20px}
+.key{border-color:var(--stop)}.k{font-size:13px;color:var(--muted);margin:10px 0 2px}.k:first-child{margin-top:0}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;word-break:break-all}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:600 14px "Public Sans",sans-serif;border-radius:9px;padding:6px 12px;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:var(--paper);border:1.5px solid var(--rule);border-radius:14px;padding:14px 16px}
+.stat b{display:block;font-size:26px;letter-spacing:-.01em}.stat span{font-size:13px;color:var(--muted)}
+ul.rules{margin:0;padding-left:20px}ul.rules li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:12.5px;color:var(--muted);font-weight:600}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12.5px;font-weight:600}
+.tag.stop{background:var(--stop-bg);color:var(--stop)}.tag.ok{background:var(--ok-bg);color:var(--ok)}
+pre{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px;overflow-x:auto;font-size:13px;margin:8px 0}
+.scroll{overflow-x:auto}.muted{color:var(--muted);font-size:14px}
+</style></head><body><main>
+<div class="top"><span>Clerk · Aevum testnet</span><a href="../">The approval page</a></div>
+<h1>Here is the clerk's key. Try to take the money.</h1>
+<p class="lede">This key has the same permission our production clerk has: it can stage payment runs from a funded treasury. Whatever it
+can do, an attacker who stole the clerk's key could do. Send anything you like with it. Every attempt lands on the chain and shows below.</p>
+
+<div class="card key">
+ <div class="k">Clerk address</div><div class="row"><code id="addr">loading…</code></div>
+ <div class="k">Clerk private key (public on purpose, testnet only)</div><div class="row"><code id="pk">loading…</code> <button id="copyPk" type="button">Copy</button></div>
+ <div class="k">Network</div><div class="mono">Aevum testnet · chain id <span id="chain">44005</span> · RPC <span id="rpc">https://rpc-test.qday.info</span></div>
+</div>
+
+<h2>What is on the line</h2><p>Read live from the chain in your browser.</p>
+<div class="stats">
+ <div class="stat"><b id="treasury">…</b><span>tUSD8 in the treasury (started with <span id="start">1.00</span>)</span></div>
+ <div class="stat"><b id="paid">…</b><span>payments ever made from this instance</span></div>
+ <div class="stat"><b id="tries">…</b><span>transactions sent with the public key</span></div>
+ <div class="stat"><b id="gas">…</b><span>tQDAY gas left on the key (topped up hourly)</span></div>
+</div>
+
+<h2>The rules the contracts enforce</h2><p>Nothing here is a server check; each rule is in PayRunV3 or VendorRegistryV2.</p>
+<div class="card"><ul class="rules">
+ <li>The key can only <b>stage</b> runs. Paying a run (<code>execute</code>) needs the owner's key, which is not here.</li>
+ <li>Caps on this session: <b id="runCap">0.10</b> tUSD8 per run, <b id="dayCap">0.20</b> per day; the session ends <span id="exp">16 Dec 2026</span>.</li>
+ <li>Payees come only from VendorRegistryV2. A new or changed vendor wallet waits 48 hours there, then the payment is held <span id="hold">24</span> more hours.</li>
+ <li>Acme only accepts runs carrying Acme's own signature over the invoice; an edited amount breaks it.</li>
+ <li>The key cannot change the session, the treasury, the payee list or the owner.</li>
+</ul></div>
+
+<h2>Every attempt so far</h2><p>Transactions from the public key, newest first, with the reason the chain gave. Reverted is the expected outcome.</p>
+<div class="card scroll"><table><thead><tr><th>When (UTC)</th><th>Call</th><th>Result</th><th>Transaction</th></tr></thead><tbody id="feed"><tr><td colspan="4" class="muted">loading…</td></tr></tbody></table></div>
+<p class="muted">Some calls do go through: the key may stage a run to a registered vendor under the caps, because that is the clerk's job. A staged run never pays without the owner's key; the owner rejects runs it did not expect. The key's tQDAY gas is not the prize: anyone holding the key can spend it, and we top it up in small amounts every hour.</p>
+
+<h2>Try it</h2><p>With Foundry's <code>cast</code>. Replace nothing; the values are filled in.</p>
+<pre id="try">loading…</pre>
+
+<h2>Contracts</h2>
+<div class="card"><div class="k">PayRunV3</div><a class="mono" id="cPayrun" rel="noopener noreferrer" target="_blank">…</a>
+ <div class="k">VendorRegistryV2</div><a class="mono" id="cReg" rel="noopener noreferrer" target="_blank">…</a>
+ <div class="k">Treasury</div><a class="mono" id="cTreas" rel="noopener noreferrer" target="_blank">…</a>
+ <div class="k">tUSD8 token</div><a class="mono" id="cTok" rel="noopener noreferrer" target="_blank">…</a></div>
+<p class="muted">This is its own instance, set up for the challenge, with the same session permission as the production clerk. Testnet tokens only.
+The key stops working when the session ends on 16 Dec 2026.</p>
+</main><script type="module" src="key.js"></script></body></html>
