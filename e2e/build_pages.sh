@@ -41,6 +41,9 @@ rm -rf docs/key
 if [ -f "$KC" ]; then
   mkdir -p docs/key && cp web/key/index.html web/key/key.js docs/key/
   KCA=$(realpath "$KC"); (cd sandbox && node key_page_data.mjs "$KCA" ../docs/key/challenge.json)
+  # Paid-event baseline {count, last_block} so the page only pages the RPC from there (it caps eth_getLogs at 1000 blocks). Needs the
+  # network; without it the page counts from the deploy block itself (slower, same result).
+  (cd sandbox && node key_paid_baseline.mjs ../docs/key/challenge.json ../docs/key/paid_baseline.json) || { echo "WARN: no paid baseline"; rm -f docs/key/paid_baseline.json; }
 fi
 # Response headers for Cloudflare static assets (the page also carries the same CSP as a meta tag; frame-ancestors only works here)
 cat > docs/_headers <<'EOF'

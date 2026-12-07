@@ -29,6 +29,46 @@ function reasonOf(t, errors) {
   return 'reverted';
 }
 
+// "payments ever made": the RPC caps eth_getLogs at 1000 blocks (~17 min of this chain). Start from the newest of the build-time baseline
+// (./paid_baseline.json) and this browser's cached progress, show it at once, then (1) ask the explorer for the contract's logs, or if that
+// fails (2) page the RPC from the baseline's last block in 1000-block windows, caching progress. On any error the last known count stays.
+const PAID_CACHE = 'aevum-key-paid-v1';
+async function countPaid(c, RPC, EXP) {
+  const el = $('paid'), from = Math.max(0, Number(c.from_block) || 0), topic = String(c.topics?.paid || '').toLowerCase();
+  const okBase = (b) => b && Number.isSafeInteger(b.count) && b.count >= 0 && Number.isSafeInteger(b.last_block) && b.last_block >= from - 1;
+  let base = { count: 0, last_block: from - 1 };
+  try { const b = await (await fetch('./paid_baseline.json', { cache: 'no-store' })).json(); if (okBase(b) && b.from_block === from) base = { count: b.count, last_block: b.last_block }; } catch {}
+  try { const l = JSON.parse(localStorage.getItem(PAID_CACHE) || 'null'); if (okBase(l) && l.payrun === c.payrun_v3 && l.last_block > base.last_block) base = { count: l.count, last_block: l.last_block }; } catch {}
+  const save = (b) => { try { localStorage.setItem(PAID_CACHE, JSON.stringify({ payrun: c.payrun_v3, count: b.count, last_block: b.last_block })); } catch {} };
+  text(el, base.count); el.title = 'checking the chain…'; el.classList.add('checking');
+  const done = (n, note) => { text(el, n); el.title = note; el.classList.remove('checking'); };
+  // (1) explorer: every log of the contract (a handful), count the Paid topic
+  try {
+    let url = `${EXP}/api/v2/addresses/${c.payrun_v3}/logs`, n = 0, pages = 0, top = 0;
+    while (url && pages++ < 20) {
+      const r = await (await fetch(url)).json();
+      if (!Array.isArray(r.items)) throw new Error('explorer');
+      for (const it of r.items) { if (String(it?.topics?.[0] || '').toLowerCase() === topic && Number(it.block_number) >= from) n++; top = Math.max(top, Number(it.block_number) || 0); }
+      const np = r.next_page_params;
+      url = np && typeof np === 'object' ? `${EXP}/api/v2/addresses/${c.payrun_v3}/logs?` + new URLSearchParams(Object.entries(np).map(([k, v]) => [k, String(v)])) : '';
+    }
+    if (url) throw new Error('too many pages');
+    if (n >= base.count) { done(n, 'from the explorer'); return; }
+  } catch {}
+  // (2) RPC, 1000-block windows from the baseline, 6 at a time, progress cached
+  try {
+    const latest = Number(await rpc(RPC, 'eth_blockNumber', [])); let cur = { ...base };
+    const wins = []; for (let b = base.last_block + 1; b <= latest; b += 1000) wins.push([b, Math.min(b + 999, latest)]);
+    for (let i = 0; i < wins.length; i += 6) {
+      const part = wins.slice(i, i + 6);
+      const got = await Promise.all(part.map(([f, t]) => rpc(RPC, 'eth_getLogs', [{ address: c.payrun_v3, fromBlock: '0x' + f.toString(16), toBlock: '0x' + t.toString(16), topics: [c.topics.paid] }])));
+      cur = { count: cur.count + got.reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0), last_block: part[part.length - 1][1] };
+      save(cur); text(el, cur.count);
+    }
+    done(cur.count, `checked to block ${cur.last_block}`);
+  } catch { done(base.count, `as of block ${base.last_block} (chain not reachable now)`); }
+}
+
 async function main() {
   const c = await (await fetch('./challenge.json', { cache: 'no-store' })).json();
   for (const k of ['clerk_address', 'payrun_v3', 'vendor_registry_v2', 'treasury', 'token_tusd8']) if (!HEX40.test(String(c[k]))) throw new Error('bad challenge file');
@@ -57,8 +97,7 @@ async function main() {
   // live state
   rpc(RPC, 'eth_call', [{ to: c.token_tusd8, data: '0x70a08231' + pad(c.treasury).slice(2) }, 'latest']).then((v) => text($('treasury'), fmt6(v))).catch(() => text($('treasury'), '?'));
   rpc(RPC, 'eth_getBalance', [c.clerk_address, 'latest']).then((v) => text($('gas'), fmt18(v))).catch(() => text($('gas'), '?'));
-  const from = '0x' + Math.max(0, Number(c.from_block) || 0).toString(16);
-  rpc(RPC, 'eth_getLogs', [{ address: c.payrun_v3, fromBlock: from, toBlock: 'latest', topics: [c.topics.paid] }]).then((l) => text($('paid'), Array.isArray(l) ? l.length : '?')).catch(() => text($('paid'), '?'));
+  countPaid(c, RPC, EXP);
 
   // the feed
   const feed = $('feed');
