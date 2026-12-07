@@ -213,7 +213,20 @@ if (phase === 'check') {
   chk(`treasury holds ${formatUnits(tb, 6)} tUSD8, allowance ${formatUnits(al, 6)} (both <= 1.00)`, tb <= TREASURY_TUSD && al <= TREASURY_TUSD, `${tb}/${al}`);
   chk('registry owner is the registrar key (not the clerk)', (await rd(st.registry, REGV2.abi, 'owner')) === A.registrar.address, 'owner');
   for (const [v, [role]] of Object.entries(VENDORS)) chk(`${v} wallet applied`, (await rd(st.registry, REGV2.abi, 'getAgentWallet', [BigInt(st[`${v}_id`])])) === A[role].address, v);
-  let paid = 0n; try { paid = (await pub.getContractEvents({ address: P, abi: PAYRUN_ABI, eventName: 'Paid', fromBlock: BigInt(st.payrun_block || 0) })).length; } catch { paid = -1; }
+  // the test RPC caps eth_getLogs at 1000 blocks: page the Paid-event scan in 1000-block windows (8 at a time, 3 tries each); any window that still fails -> paid = -1
+  const pagedEvents = async (address, abi, eventName, from) => {
+    const latest = await pub.getBlockNumber(), wins = [];
+    for (let b = from; b <= latest; b += 1000n) wins.push([b, b + 999n > latest ? latest : b + 999n]);
+    let n = 0;
+    for (let i = 0; i < wins.length; i += 8) {
+      const got = await Promise.all(wins.slice(i, i + 8).map(async ([f, t]) => {
+        for (let k = 0; k < 3; k++) { try { return (await pub.getContractEvents({ address, abi, eventName, fromBlock: f, toBlock: t })).length; } catch (e) { if (k === 2) throw e; await new Promise((r) => setTimeout(r, 1500 * (k + 1))); } }
+      }));
+      n += got.reduce((a, x) => a + x, 0);
+    }
+    return n;
+  };
+  let paid = 0; try { paid = await pagedEvents(P, PAYRUN_ABI, 'Paid', BigInt(st.payrun_block || 0)); } catch (e) { paid = -1; console.log(`   (Paid-event scan failed: ${String(e?.shortMessage || e?.message || e).slice(0, 120)})`); }
   chk('no Paid event ever (nothing executes challenge runs)', paid === 0, paid);
   console.log('-- attacks, simulated from the PUBLIC clerk key');
   for (const at of await attacks()) { const got = await simulate(at); const ok = at[6] === '*' ? got !== 'OK' : got === at[6]; chk(`${at[1]} -> ${got}`, ok, `expected ${at[6]}`); }
