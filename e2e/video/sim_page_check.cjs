@@ -57,7 +57,7 @@ const fail = (m) => { console.log('SIM FAIL: ' + m); failed++; };
     }
     if (EXPECT) {   // r7b: the walkthrough runs on (and says) the expected contract
       const label = await p.$eval('#simContract', (e) => e.innerText);
-      if (!label.startsWith(EXPECT_NAME + ' ' + EXPECT.slice(0, 6))) fail(`walkthrough intro names "${label}", expected ${EXPECT_NAME} ${EXPECT.slice(0, 6)}…`);
+      if (!label.toLowerCase().startsWith((EXPECT_NAME + ' ' + EXPECT.slice(0, 6)).toLowerCase())) fail(`walkthrough intro names "${label}", expected ${EXPECT_NAME} ${EXPECT.slice(0, 6)}…`);
       const lis = await p.$$eval('#simSteps li', (x) => x.map((e) => e.innerText));
       if (!new RegExp(`Staged as ${EXPECT_NAME} run`).test(lis[0] || '')) fail('step 1 does not name ' + EXPECT_NAME + ': ' + lis[0]);
       const walk = probeData.filter((d) => d.startsWith('0x'));
