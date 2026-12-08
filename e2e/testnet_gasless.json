@@ -1,0 +1,10 @@
+{
+ "tx": "0x76e1e4fd45b09f209afebb26ef6c3a2a76aa908b34b02f9997fdbb383a9a8abf",
+ "sender": "0x564672599a03D22ab05EEcC83C3591DB0e86246A",
+ "payrun": "0x1447B820a51bb83FC58fB13BF3b8c791361C682b",
+ "run": 3,
+ "action": "reject",
+ "approver_gas_wei": 0,
+ "date": "2026-12-08T11:39Z",
+ "source": "chain read-back 2026-12-08T11:43Z: tx status ok, to EntryPoint 0x0000000071727De22E5E9d8BAf0edAc6f37da032 (handleOps), inner call from treasury Kernel 0xc0bC..2d1C; run 3 status 1 -> 3 (Rejected); owner EOA 0x666F..3739 nonce 40 and balance 274981380000000000 wei unchanged, last owner-sent tx 10:13Z. The page action sent it; the script's wait for the page status line timed out (180 s)."
+}
