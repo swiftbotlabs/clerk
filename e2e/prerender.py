@@ -275,10 +275,12 @@ def main(argv: list[str]) -> int:
         rids = sorted({int(x["run_id"]) for x in items if x["payrun"] == i["payrun"] and x.get("run_id")})
         runs = (f' run {rids[0]}' if len(rids) == 1 else f' runs {", ".join(map(str, rids))}' if rids else '')
         return f'Clerk pass that staged {name}{runs}' + (' (earlier contract, history: nothing to do)' if is_hist_item(i) else '')
+    # judge 2ebde6fd: items from earlier-contract passes go inside the History toggle (when there is one), not under the open sections
+    old_html: list[str] = []
     def section(dec: str, cls: str, label, empty: str) -> str:
-        cur = [i for i in other(dec) if not is_hist_item(i)]; old = [i for i in other(dec) if is_hist_item(i)]
-        h = "".join(card(i, cls, label(i), ctx(i)) for i in cur) or f'<p class="empty">{empty}{" (Below: earlier passes, for the record.)" if old else ""}</p>'
-        return h + "".join(card(i, cls, label(i), ctx(i)) for i in old)
+        cur = [i for i in other(dec) if not is_hist_item(i) or not hist]; old = [i for i in other(dec) if is_hist_item(i)] if hist else []
+        old_html.extend(card(i, cls, label(i), ctx(i)) for i in old)
+        return "".join(card(i, cls, label(i), ctx(i)) for i in cur) or f'<p class="empty">{empty}</p>'
     c["check"] = len([i for i in other("HOLD") if not is_hist_item(i)])
     head = headline(c)
     hold = section("HOLD", "v-hold", lambda i: "Over the clerk's limit" if i["decision"] == "PAYABLE" else "Name is close, not exact"
@@ -298,7 +300,8 @@ def main(argv: list[str]) -> int:
     if hist:
         state = plural(hist_open, "still open", "still open") if hist_open else "none can pay any more"
         runs_html += (f'<details class="history" id="history"><summary>History: {plural(len(hist), "run", "runs")} on the earlier PayRun and PayRunV2 '
-                      f'contracts ({state})</summary>' + "".join(h for _, h in sorted(hist, key=lambda x: x[0])) + '</details>')
+                      f'contracts ({state})</summary>' + "".join(h for _, h in sorted(hist, key=lambda x: x[0]))
+                      + (f'<h3 class="histsub">Invoices those earlier passes held or stopped</h3>{"".join(old_html)}' if old_html else '') + '</details>')
     put('<section id="runs"></section>', f'<section id="runs">{runs_html}</section>')
     put('<section id="hold"></section>', f'<section id="hold">{hold}</section>')
     put('<section id="stop"></section>', f'<section id="stop">{stop}</section>\n{record()}\n'

@@ -179,6 +179,11 @@ class Render(unittest.TestCase):
             self.assertEqual(head, "1 held payment to confirm or reject", "history look-alike is not counted")
             self.assertEqual(text.count("Clerk pass that staged PayRun run 3 (earlier contract, history: nothing to do)"), 2)
             self.assertIn("Nothing waiting.", text); self.assertIn("Nothing stopped.", text)
+            m = re.search(r'<details class="history" id="history">(.*?)</details>', page, re.S)
+            self.assertIn("Invoices those earlier passes held or stopped", m.group(1))
+            self.assertEqual(html.unescape(m.group(1)).count("Clerk pass that staged PayRun run 3"), 2, "both earlier items sit inside History")
+            open_part = page.replace(m.group(0), "")
+            self.assertNotIn("Acme Suppiles", open_part, "nothing from earlier passes outside the toggle")
             self.assertIn("Test line, staged by a script", text)
         finally:
             prerender.V3PAGE = old

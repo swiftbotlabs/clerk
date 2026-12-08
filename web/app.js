@@ -151,9 +151,9 @@ function gasNote(hash, rc) {
 }
 const AEVUM = { chainId: '0xabe5', chainName: 'Aevum testnet', rpcUrls: ['https://rpc-test.qday.info'],
   nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }, blockExplorerUrls: ['https://explorer-test.qday.info'] };
-// paymaster: Clerk's tUSD8 paymaster for that chain ('' = none: the treasury pays gas in tQDAY). Testnet stays '' until a testnet proof
-// exists (r19/TASK-paymaster-deploy.md); the fork entry is where e2e/deploy_paymaster_fork.sh deploys it (fixed deployer, nonce 0).
-const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info', bundler: 'https://bundler.qday.info', paymaster: '' },
+// paymaster: Clerk's tUSD8 paymaster for that chain ('' = none: the treasury pays gas in tQDAY). Testnet: deployed, staked and proven 8 Dec
+// 2026 (e2e/testnet_paymaster.json); the fork entry is where e2e/deploy_paymaster_fork.sh deploys it (fixed deployer, nonce 0).
+const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info', bundler: 'https://bundler.qday.info', paymaster: '0x64a3B2Cc125Cd14B51Ec5e0B4ecAc2904de1e4f0' },
                  440050: { name: 'Aevum fork (local)', rpc: 'http://127.0.0.1:8555', explorer: null, bundler: 'http://127.0.0.1:8917', paymaster: '0xf67f8bAe34eF6638b1A503770d239A50B2e9E960' } };
 const STATUS = ['Could not read this run from the chain', 'Waiting for your approval', 'Paid', 'Rejected'];
 const $ = (s) => document.querySelector(s);
@@ -265,10 +265,14 @@ async function render() {
   if (reports.some((r) => !trusted(r.payrun))) $('#runs').insertAdjacentHTML('afterbegin', '<p class="empty" role="alert">This report names a contract that is not one of Clerk\'s deployed PayRuns, so it is shown read-only.</p>');
   const card = (i, cls, label) => `<div class="item"><span class="verdict ${cls}">${label}</span> <strong>${esc(i.proposed.vendor || i.file)}</strong>
     ${i.proposed.amount ? ' · <span class="nw">' + esc(i.proposed.amount) + ' ' + esc(i.proposed.currency || '') + '</span>' : ''}<div class="ctx">${esc(ctxOf(i))}</div><ul>${[...(i.reasons || []), ...(i.warnings || []), ...(i.skip ? [i.skip] : [])].map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
-  const section = (dec, cls, label, empty) => { const all = other(dec), cur = all.filter((i) => !isHistItem(i)), old = all.filter(isHistItem);
-    return (cur.map((i) => card(i, cls, label(i))).join('') || `<p class="empty">${empty}${old.length ? ' (Below: earlier passes, for the record.)' : ''}</p>`) + old.map((i) => card(i, cls, label(i))).join(''); };
+  // judge 2ebde6fd: items from earlier-contract passes live inside the History toggle, so the open page shows only what needs the owner
+  const histBox = document.getElementById('history'), oldHtml = [];
+  const section = (dec, cls, label, empty) => { const all = other(dec), cur = all.filter((i) => !isHistItem(i) || !histBox), old = histBox ? all.filter(isHistItem) : [];
+    oldHtml.push(...old.map((i) => card(i, cls, label(i))));
+    return cur.map((i) => card(i, cls, label(i))).join('') || `<p class="empty">${empty}</p>`; };
   $('#hold').innerHTML = section('HOLD', 'v-hold', (i) => (i.decision === 'PAYABLE' ? 'Over the clerk\'s limit' : i.cop === 'CLOSE_MATCH' ? 'Name is close, not exact' : i.cop === 'NO_MATCH' ? 'Unknown vendor' : 'Not found in the invoice'), 'Nothing waiting.');
   $('#stop').innerHTML = section('BLOCK', 'v-stop', () => 'Stopped', 'Nothing stopped.');
+  if (histBox && oldHtml.length) histBox.insertAdjacentHTML('beforeend', `<h3 class="histsub">Invoices those earlier passes held or stopped</h3>${oldHtml.join('')}`);
 }
 // Plain-language wallet state: which network, and whether this key can sign for the PayRun owner.
 async function whoAmI() {

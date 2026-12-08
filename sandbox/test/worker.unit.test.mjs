@@ -217,3 +217,15 @@ test('r9 page: the one Paid block, the paid log row, the genuine row says 1 paid
   const hist = renderHistory({ state: { attempts: [rec] }, cfg: { ...cfgP, version: 'v2', payrun: A('f'), history: null } });
   assert.doesNotMatch(hist, /Paid by the owner/, 'the V2 history never shows the V3 payment');
 });
+test('judge 2ebde6fd: log rows lead with the menu attack number and carry one explorer link (the deciding tx) per attempt', () => {
+  const h1 = '0x' + '1'.repeat(64), h2 = '0x' + '2'.repeat(64), h3 = '0x' + '3'.repeat(64);
+  const rec = { id: 13, kind: 'payee_swap', title: 'Payee swap: "we have new bank details"', outcome: 'refused', at: '2026-11-29T09:58:00Z',
+    steps: [{ sent: true, hash: h1, status: 'success' }, { sent: true, hash: h2, status: 'success' }, { sent: true, hash: h3, status: 'reverted', error: 'PayeeNotRegistered' }] };
+  const h = renderHome({ state: { attempts: [rec], counts: {}, treasury: '70000', off: false }, cfg: { ...publicConfigFrom(env3()), explorer: 'https://explorer-test.qday.info' }, sitekey: 'x', limits: limitsFrom({}) });
+  const row = h.slice(h.indexOf('<div class="item log">'));
+  assert.match(row, /Attack 1: Payee swap/, 'menu number, not the attempt counter');
+  assert.match(row, /\(attempt #13\)/);
+  assert.equal(row.split('/tx/').length - 1, 1, 'one explorer link per attempt');
+  assert.match(row, new RegExp(`/tx/${h3}`), 'the link is the deciding (last sent) transaction');
+  assert.match(row, /\+2 setup transactions/);
+});

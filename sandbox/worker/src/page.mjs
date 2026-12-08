@@ -148,9 +148,13 @@ function logRows(cfg, attempts) {
   return attempts.map((a) => {
     const sent = (a.steps || []).filter((s) => s.sent);
     const err = lastError(a);
-    return `<div class="item log"><div class="row"><span class="what"><a href="/attempt/${a.id}">#${a.id}</a> ${esc(a.title)}</span>
+    // judge 2ebde6fd: lead with the menu's attack number (not the attempt counter) and show ONE explorer link per attempt: the
+    // transaction that decided it (the last one sent); setup transactions are counted and listed on the attempt's own page
+    const K = KINDS[a.kind], no = K ? (K.n ? `Attack ${K.n}` : 'Control') : 'Attack';
+    const last = sent[sent.length - 1], more = sent.length - 1;
+    return `<div class="item log"><div class="row"><span class="what">${esc(no)}: ${esc(String(a.title || '').replace(/^Control: /, ''))} <a class="muted" href="/attempt/${a.id}">(attempt #${a.id})</a></span>
 <span class="when">${esc((a.at || '').replace('T', ' ').slice(0, 19))} UTC</span>
-<span class="err">${pill(a)}${esc(err)}${sent.length ? ' · ' + sent.map((s) => txLink(cfg, s.hash)).join(' · ') : ''}${isPaidGenuine(cfg, a) ? paidNote(cfg) : ''}</span></div></div>`;
+<span class="err">${pill(a)}${esc(err)}${last ? ' · ' + txLink(cfg, last.hash) : ''}${more > 0 ? ` <a class="muted" href="/attempt/${a.id}">+${more} setup ${more === 1 ? 'transaction' : 'transactions'}</a>` : ''}${isPaidGenuine(cfg, a) ? paidNote(cfg) : ''}</span></div></div>`;
   }).join('\n');
 }
 

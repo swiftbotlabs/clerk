@@ -23,6 +23,8 @@ if [ "${FORK:-0}" = 1 ]; then
   (cd sandbox && PORT=8917 RPC=http://127.0.0.1:8555 MODE=${BUNDLER_MODE:-ok} node mock_bundler.mjs) > "$W/bundler.log" 2>&1 & BP=$!
   python3 -c "import sys;p=sys.argv[1]+'/index.html';s=open(p).read();o=\"connect-src 'self' https://rpc-test.qday.info\";assert o in s,'csp';s=s.replace(o,o+' http://127.0.0.1:8555 http://127.0.0.1:8917',1);open(p,'w').write(s)" "$W/docs"
   Q="$Q&chain=440050"; export CHAIN=440050
+  # PM_OVERRIDE=<addr> (fork only): the fork page uses that paymaster (e.g. the real testnet one, present on the fork)
+  if [ -n "${PM_OVERRIDE:-}" ]; then sed -i -E "s#(bundler: 'http://127.0.0.1:8917', paymaster: ')0x[0-9a-fA-F]{40}'#\\1${PM_OVERRIDE}'#" "$W/docs/app.js"; grep -q "paymaster: '${PM_OVERRIDE}'" "$W/docs/app.js" || { echo "PM_OVERRIDE not applied"; exit 1; }; fi
 fi
 grep -q "bundler.qday.info" "$W/docs/app.js" || { echo "REFUSED: the built page has no bundler path (rebuild docs/ from e280761 or later)"; exit 1; }
 python3 -m http.server 8918 --bind 127.0.0.1 --directory "$W/docs" >/dev/null 2>&1 & HP=$!

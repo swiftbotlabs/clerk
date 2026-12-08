@@ -37,7 +37,7 @@ function holdText(reason, name, payee, releaseAt) {
 const EP = '0x0000000071727De22E5E9d8BAf0edAc6f37da032';
 const KECDSA = '0x845ADb2C711129d4f3966735eD98a9F09fC4cE57';   // Kernel's ECDSA validator on Aevum (holds the account's signer)
 const OP = '(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData,bytes signature)';
-const EP_ABI = parseAbi([`function getUserOpHash(${OP} op) view returns (bytes32)`, 'function getNonce(address sender, uint192 key) view returns (uint256)',
+const EP_ABI = parseAbi([`function getUserOpHash(${OP} op) view returns (bytes32)`, 'function getNonce(address sender, uint192 key) view returns (uint256)', 'function balanceOf(address account) view returns (uint256)',
   `function handleOps(${OP}[] ops, address beneficiary)`]);
 const KERNEL_ABI = parseAbi(['function execute(bytes32 mode, bytes executionCalldata)']);
 const ECDSA_ABI = parseAbi(['function ecdsaValidatorStorage(address account) view returns (address owner)']);
@@ -46,6 +46,27 @@ const hx = (n) => '0x' + BigInt(n).toString(16);
 async function bundlerRpc(url, method, params) {
   const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   const j = await r.json(); if (j.error) throw new Error(String(j.error.message || 'bundler error').slice(0, 200)); return j.result;
+}
+// Clerk's tUSD8 paymaster (contracts/src/Tusd8Paymaster.sol, r19): when CHAINS[chainId].paymaster is set, the bundled UserOperation
+// carries paymasterAndData, the paymaster's EntryPoint deposit pays the gas and the treasury pays the paymaster in tUSD8. It is used
+// only if every read-only check passes (not paused, the account allow-listed, max cost under its cap, its deposit covers it, the
+// treasury's tUSD8 balance and allowance cover the pre-charge); otherwise the page says why and the treasury pays in tQDAY as before.
+const PM_ABI = parseAbi(['function paused() view returns (bool)', 'function allowed(address) view returns (bool)', 'function maxCostCap() view returns (uint256)',
+  'function preChargeFor(uint256 maxCost) view returns (uint256)', 'function token() view returns (address)']);
+const ERC20_ABI = parseAbi(['function balanceOf(address) view returns (uint256)', 'function allowance(address owner, address spender) view returns (uint256)']);
+const PM_VERIF = 150000n, PM_POSTOP = 80000n;   // paymaster verification / postOp gas limits (fork-measured: postOp ~57k)
+const PM_CHARGED = '0x0d3c9578af6bc84de6b75dd175fc93622eca1bea6cdd09237d15a726cd271f53'; // Charged(address,uint256,uint256,uint256,uint256)
+async function paymasterFor(owner, g) {
+  const pm = CHAINS[chainId]?.paymaster;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(pm || '')) return null;
+  const rd = (address, abi, functionName, args = []) => pub().readContract({ address, abi, functionName, args });
+  const maxCost = (g.verif + g.call + g.pre + PM_VERIF + PM_POSTOP) * g.fee;
+  const [paused, ok, cap, need, tok, dep] = await Promise.all([rd(pm, PM_ABI, 'paused'), rd(pm, PM_ABI, 'allowed', [owner]), rd(pm, PM_ABI, 'maxCostCap'),
+    rd(pm, PM_ABI, 'preChargeFor', [maxCost]), rd(pm, PM_ABI, 'token'), rd(EP, EP_ABI, 'balanceOf', [pm])]);
+  const [have, alw] = await Promise.all([rd(tok, ERC20_ABI, 'balanceOf', [owner]), rd(tok, ERC20_ABI, 'allowance', [owner, pm])]);
+  const why = paused ? 'paused' : !ok ? 'this account is not on its list' : maxCost > cap ? 'the gas is above its cap' : dep < maxCost ? 'its gas deposit is too low'
+    : have < need ? 'the treasury has too little tUSD8' : alw < need ? 'the treasury has not approved enough tUSD8 to it' : null;
+  return { pm, why };
 }
 // Gas for the bundled UserOperation, mirroring the op QDay's bundler accepted on 20 Nov (e2e/kernel.sh kernel_op_bundler: estimate x1.3):
 // verification 150k (Kernel + ECDSA validator), call = eth_estimateGas of the inner call from the account x1.3 + 20k (the estimate already counts 21k intrinsic gas), pre-verification 70k
@@ -67,31 +88,39 @@ async function viaSmartAccount(owner, target, inner, said = () => {}) {
     let g = null;
     try { g = await bundledGas(url, owner, target, inner); } catch (e) { said('Aevum\'s bundler did not answer (' + (e.message || e) + '); sending it from your wallet instead (costs your wallet gas).'); }
     if (g) {
+      let pmc = null;
+      try { pmc = await paymasterFor(owner, g); } catch (e) { pmc = { why: 'it could not be read' }; }
+      const usePm = Boolean(pmc && !pmc.why);
+      if (pmc && pmc.why) said('Clerk\'s tUSD8 paymaster can\'t pay this one (' + pmc.why + '); the treasury pays the gas in tQDAY.');
       const op = { sender: owner, nonce, initCode: '0x', callData, accountGasLimits: encodePacked(['uint128', 'uint128'], [g.verif, g.call]),
-        preVerificationGas: g.pre, gasFees: encodePacked(['uint128', 'uint128'], [g.prio, g.fee]), paymasterAndData: '0x', signature: '0x' };
+        preVerificationGas: g.pre, gasFees: encodePacked(['uint128', 'uint128'], [g.prio, g.fee]),
+        paymasterAndData: usePm ? encodePacked(['address', 'uint128', 'uint128'], [pmc.pm, PM_VERIF, PM_POSTOP]) : '0x', signature: '0x' };
       const userOpHash = await pub().readContract({ address: EP, abi: EP_ABI, functionName: 'getUserOpHash', args: [op] });
       op.signature = await wallet.signMessage({ account, message: { raw: userOpHash } });
       const wire = { sender: owner, nonce: hx(nonce), callData, callGasLimit: hx(g.call), verificationGasLimit: hx(g.verif),
         preVerificationGas: hx(g.pre), maxFeePerGas: hx(g.fee), maxPriorityFeePerGas: hx(g.prio), signature: op.signature };
+      if (usePm) Object.assign(wire, { paymaster: pmc.pm, paymasterVerificationGasLimit: hx(PM_VERIF), paymasterPostOpGasLimit: hx(PM_POSTOP), paymasterData: '0x' });
       let uoh = null; const from = await pub().getBlockNumber().catch(() => null);
       try { uoh = await bundlerRpc(url, 'eth_sendUserOperation', [wire, EP]); }
       catch (e) { said('Aevum\'s bundler refused it (' + (e.message || e) + '); sending it from your wallet instead (costs your wallet gas).'); }
       if (uoh) {
-        said('Signed. Aevum\'s bundler is sending it; the treasury account pays the gas, your key pays none.');
+        said(usePm ? 'Signed. Aevum\'s bundler is sending it; the treasury pays the gas in tUSD8 through Clerk\'s paymaster, your key pays none.'
+          : 'Signed. Aevum\'s bundler is sending it; the treasury account pays the gas' + (pmc && pmc.why ? ' in tQDAY (Clerk\'s tUSD8 paymaster can\'t pay this one: ' + pmc.why + ')' : '') + ', your key pays none.');
+        const sent = (h) => { const x = String(h).toLowerCase(); gaslessTx.add(x); if (usePm) pmTx.set(x, pmc.pm.toLowerCase()); return h; };
         // Wait for it from two sides: the bundler's receipt, and the EntryPoint's UserOperationEvent on the chain itself (a bundler's
         // receipt index can lag behind its own block; 08 Dec live run).
         for (let i = 0; i < 90; i++) {
           const rc = await bundlerRpc(url, 'eth_getUserOperationReceipt', [uoh]).catch(() => null);
           if (rc && rc.receipt) {
             if (!(rc.success === true || rc.success === '0x1' || rc.success === 1)) throw new Error('the smart account refused the call (nothing was paid)');
-            gaslessTx.add(String(rc.receipt.transactionHash).toLowerCase()); return rc.receipt.transactionHash;
+            return sent(rc.receipt.transactionHash);
           }
           if (from != null && /^0x[0-9a-fA-F]{64}$/.test(String(uoh))) {
             const logs = await pub().request({ method: 'eth_getLogs', params: [{ address: EP, topics: [OP_EVENT, uoh], fromBlock: hx(from > 5n ? from - 5n : 0n), toBlock: 'latest' }] }).catch(() => []);
             const ev = (logs || [])[0];
             if (ev && ev.transactionHash) {
               if (BigInt('0x' + ev.data.slice(2 + 64, 2 + 128)) !== 1n) throw new Error('the smart account refused the call (nothing was paid)');
-              gaslessTx.add(String(ev.transactionHash).toLowerCase()); return ev.transactionHash;
+              return sent(ev.transactionHash);
             }
           }
           await new Promise((r) => setTimeout(r, 2000));
@@ -111,10 +140,21 @@ async function viaSmartAccount(owner, target, inner, said = () => {}) {
   return hash;
 }
 const gaslessTx = new Set();   // tx hashes that went through the bundler (the note says the approver paid no gas)
+const pmTx = new Map();        // of those, tx hash -> the paymaster whose deposit paid the gas (the note names the tUSD8 it charged)
+function gasNote(hash, rc) {
+  const h = String(hash).toLowerCase(); if (!gaslessTx.has(h)) return '';
+  const pm = pmTx.get(h);
+  if (!pm) return 'Sent by Aevum\'s bundler; the treasury account paid the gas, your key paid none. ';
+  const ev = (rc?.logs || []).find((l) => String(l.address).toLowerCase() === pm && l.topics[0] === PM_CHARGED);
+  const amt = ev ? ' (' + formatUnits(BigInt('0x' + ev.data.slice(2, 66)), 6) + ' tUSD8)' : '';
+  return 'Sent by Aevum\'s bundler; the treasury paid the gas in tUSD8 through Clerk\'s paymaster' + amt + ', your key paid none. ';
+}
 const AEVUM = { chainId: '0xabe5', chainName: 'Aevum testnet', rpcUrls: ['https://rpc-test.qday.info'],
   nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }, blockExplorerUrls: ['https://explorer-test.qday.info'] };
-const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info', bundler: 'https://bundler.qday.info' },
-                 440050: { name: 'Aevum fork (local)', rpc: 'http://127.0.0.1:8555', explorer: null, bundler: 'http://127.0.0.1:8917' } };
+// paymaster: Clerk's tUSD8 paymaster for that chain ('' = none: the treasury pays gas in tQDAY). Testnet: deployed, staked and proven 8 Dec
+// 2026 (e2e/testnet_paymaster.json); the fork entry is where e2e/deploy_paymaster_fork.sh deploys it (fixed deployer, nonce 0).
+const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info', bundler: 'https://bundler.qday.info', paymaster: '0x64a3B2Cc125Cd14B51Ec5e0B4ecAc2904de1e4f0' },
+                 440050: { name: 'Aevum fork (local)', rpc: 'http://127.0.0.1:8555', explorer: null, bundler: 'http://127.0.0.1:8917', paymaster: '0xf67f8bAe34eF6638b1A503770d239A50B2e9E960' } };
 const STATUS = ['Could not read this run from the chain', 'Waiting for your approval', 'Paid', 'Rejected'];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -225,10 +265,14 @@ async function render() {
   if (reports.some((r) => !trusted(r.payrun))) $('#runs').insertAdjacentHTML('afterbegin', '<p class="empty" role="alert">This report names a contract that is not one of Clerk\'s deployed PayRuns, so it is shown read-only.</p>');
   const card = (i, cls, label) => `<div class="item"><span class="verdict ${cls}">${label}</span> <strong>${esc(i.proposed.vendor || i.file)}</strong>
     ${i.proposed.amount ? ' · <span class="nw">' + esc(i.proposed.amount) + ' ' + esc(i.proposed.currency || '') + '</span>' : ''}<div class="ctx">${esc(ctxOf(i))}</div><ul>${[...(i.reasons || []), ...(i.warnings || []), ...(i.skip ? [i.skip] : [])].map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
-  const section = (dec, cls, label, empty) => { const all = other(dec), cur = all.filter((i) => !isHistItem(i)), old = all.filter(isHistItem);
-    return (cur.map((i) => card(i, cls, label(i))).join('') || `<p class="empty">${empty}${old.length ? ' (Below: earlier passes, for the record.)' : ''}</p>`) + old.map((i) => card(i, cls, label(i))).join(''); };
+  // judge 2ebde6fd: items from earlier-contract passes live inside the History toggle, so the open page shows only what needs the owner
+  const histBox = document.getElementById('history'), oldHtml = [];
+  const section = (dec, cls, label, empty) => { const all = other(dec), cur = all.filter((i) => !isHistItem(i) || !histBox), old = histBox ? all.filter(isHistItem) : [];
+    oldHtml.push(...old.map((i) => card(i, cls, label(i))));
+    return cur.map((i) => card(i, cls, label(i))).join('') || `<p class="empty">${empty}</p>`; };
   $('#hold').innerHTML = section('HOLD', 'v-hold', (i) => (i.decision === 'PAYABLE' ? 'Over the clerk\'s limit' : i.cop === 'CLOSE_MATCH' ? 'Name is close, not exact' : i.cop === 'NO_MATCH' ? 'Unknown vendor' : 'Not found in the invoice'), 'Nothing waiting.');
   $('#stop').innerHTML = section('BLOCK', 'v-stop', () => 'Stopped', 'Nothing stopped.');
+  if (histBox && oldHtml.length) histBox.insertAdjacentHTML('beforeend', `<h3 class="histsub">Invoices those earlier passes held or stopped</h3>${oldHtml.join('')}`);
 }
 // Plain-language wallet state: which network, and whether this key can sign for the PayRun owner.
 async function whoAmI() {
@@ -301,7 +345,7 @@ document.addEventListener('click', async (ev) => {
     if (!rc) throw new Error('sent (transaction ' + String(hash).slice(0, 18) + '…) but this page\'s RPC has not seen it after 2 minutes; reload to see the new status');
     const blocked = rc.logs.some((l) => l.address.toLowerCase() === payrun.toLowerCase() && l.topics[0] === BLOCKED_TOPIC);
     notes[k] = (fn === 'execute' ? (blocked ? 'Not paid: the payee hold blocked it. Nothing moved. ' : 'Paid. ')
-      : fn === 'confirmPayee' ? 'Payee confirmed (logged on chain). You can now approve and pay. ' : 'Rejected. Nothing was paid. ') + (gaslessTx.has(String(hash).toLowerCase()) ? 'Sent by Aevum\'s bundler; the treasury account paid the gas, your key paid none. ' : '') + (ex ? `<a href="${ex}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : 'Transaction ' + esc(hash));
+      : fn === 'confirmPayee' ? 'Payee confirmed (logged on chain). You can now approve and pay. ' : 'Rejected. Nothing was paid. ') + gasNote(hash, rc) + (ex ? `<a href="${ex}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : 'Transaction ' + esc(hash));
     await render();
   } catch (e) {
     out.textContent = plainError(e);
