@@ -1,0 +1,21 @@
+{
+ "paymaster": "0x64a3b2cc125cd14b51ec5e0b4ecac2904de1e4f0",
+ "deploy_tx": "0xcf7ce3b0447a185b854f0c381b858bc629029e617ca5619253ff34738488f673",
+ "deploy_block": "5196685",
+ "price": "1000000",
+ "cap": "10000000000000000",
+ "overhead": "35000",
+ "deposit_tx": "0x98d28dd0a75ce16788400437de21863a3f7a9f8e5a832b77edd17c8e50e3e036",
+ "stake_tx": "0xaa34f13fafa23ac671109abd89ed283386f162662b551571096be53a56b67695",
+ "allow_tx": "0x14840968e787792c9dbc256ebae1a5067cd973cba8fe761260fb0f2eb39068b4",
+ "approve_tx": "0xe303e0f2b6f2d15ca83257068b37c3758e5368ad6c40b7d4fa48c3349ef52385",
+ "proof_run": "4",
+ "stage_tx": "0x3ae6b8b331159b378b34730d8b65154cf98a8981ab50b59580503009717b1db5",
+ "proof_tx": "0xd37774177c921465e68a710bfbc42b6ed74c400ba62f2b4ffc303dc83ca9381d",
+ "proof_userop": "0xb56610ef343648353cf02e1d178a825960184b2681fdd9e1891056b74c3da30e",
+ "proof_ok": true,
+ "proof_sender": "0x564672599a03d22ab05eecc83c3591db0e86246a",
+ "proof_gas_wei": "395122499473170",
+ "proof_tusd8_units": "413",
+ "proof_date": "2026-12-08T12:35Z"
+}
