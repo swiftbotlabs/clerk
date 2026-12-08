@@ -1,41 +1,11 @@
 {
- "payrun_v3": "0x1447B820a51bb83FC58fB13BF3b8c791361C682b",
- "payrun_v3_deploy_tx": "0xff0a4ad542f719ba77e9bacc26467957450860fb8dc09e30d523b9506d04084e",
- "payrun_v3_block": "4281230",
- "registry": "0x428981983c3aa672c27ea5a469e2d0e37dc646a1",
- "setup_tx": "0xb3dff90e4076584e18e23ce804c12fefda45eea4cc2df0baa249fb04eb595048",
- "stage_run": "3",
- "stage_tx": "0xb97fdd7e6d9118db78dc5c9cb7a0849c6a352e26176a802d7c8413d32ec430c6",
- "refreshes": [
-  {
-   "open": "2026-11-27T20:13Z",
-   "reject_tx": "0x10bdd1aa06acd6547f7c934f271c561b524a2508ef7fb8de156d7bbcda0cdde8",
-   "suspend_tx": "0x0fc7083a285e05c0850191071a35d91256f0061489cdd29e4552da41536d3967",
-   "observe_tx": "0xf0445420d7f0b163b78b9aa30e506541671e6694f778c9d5d930d0dd4320b2a7",
-   "reinstate_tx": "0xfaa1d87475d252100508e5deabe523724d45ae1931bf9f26c121b0d7e714f1ad",
-   "fund_tx": "0xcbf12a8187d9e040b6bb06433ff2fefcb058ffa80f88eb4ae1256d41d657a793",
-   "run": 2,
-   "stage_tx": "0x0eb9eb546ba4a5ebb6c9b6f4e93abb67bdbbe955ec818ac517606f74894ad63e"
-  },
-  {
-   "open": "2026-12-03T03:25Z",
-   "reject_tx": "0x05938bcac0a3414745d12580e8f7346b42722573d403ad58cb1c0d4936ee4ec9",
-   "suspend_tx": "0xac80d8800f309cacce4c6c36dbe617578f994d4eb25f7f8d9561794bec227cb2",
-   "observe_tx": "0xc00065e9cf21a2ab911f0d657f8308f30b8ff12e45dd63bcbdde1f770e2ce1fc",
-   "reinstate_tx": "0x5f18513b1d095b8e9e16e05cd418c889e55fdc7a6d9c23a399bba545fb824922",
-   "fund_tx": "",
-   "run": 3,
-   "stage_tx": "0xb97fdd7e6d9118db78dc5c9cb7a0849c6a352e26176a802d7c8413d32ec430c6"
-  }
- ],
- "last_refresh": {
-  "open": "2026-12-03T03:25Z",
-  "reject_tx": "0x05938bcac0a3414745d12580e8f7346b42722573d403ad58cb1c0d4936ee4ec9",
-  "suspend_tx": "0xac80d8800f309cacce4c6c36dbe617578f994d4eb25f7f8d9561794bec227cb2",
-  "observe_tx": "0xc00065e9cf21a2ab911f0d657f8308f30b8ff12e45dd63bcbdde1f770e2ce1fc",
-  "reinstate_tx": "0x5f18513b1d095b8e9e16e05cd418c889e55fdc7a6d9c23a399bba545fb824922",
-  "fund_tx": "",
-  "run": 3,
-  "stage_tx": "0xb97fdd7e6d9118db78dc5c9cb7a0849c6a352e26176a802d7c8413d32ec430c6"
- }
+ "payrun_v3": "0x4De4Fa1F0e64C6dc080084098ca9c72789787985",
+ "payrun_v3_deploy_tx": "0x79e6f875f7753da0af4dc63cbf7945f5cba2d3e3127f3c6ff6d32c128429365f",
+ "payrun_v3_block": "5188349",
+ "registry": "0x31649fDbe494050a8e5E9E7000f742F8CfA51C1F",
+ "setup_tx": "0x40218e2b45ed4ecd5bfbfd721330c9b38c6b234fe9937b623b385f749e543289",
+ "stage_run": "1",
+ "stage_tx": "0x29726a1391932b659b99d6190669cc5635584719637ebe1496dd1b84b36a0f82",
+ "registry_name": "VendorRegistryV2",
+ "previous_payrun_v3": "0x1447B820a51bb83FC58fB13BF3b8c791361C682b"
 }
