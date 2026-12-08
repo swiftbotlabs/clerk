@@ -27,3 +27,13 @@ sleep 1
 NODE_PATH=${NODE_PATH:-/data/motion/node_modules:$PWD/sandbox/node_modules} CHROME_BIN=${CHROME_BIN:-/usr/bin/google-chrome} KEYS="$KEYS" OUT="$W" \
   PAGE_URL="http://127.0.0.1:8918/$Q" node e2e/video/gasless_live_proof.cjs | tee "$W/proof.log"
 grep -q '^GASLESS LIVE PROOF OK' "$W/proof.log"
+# real testnet only: record the proof for README / fill_v16.py
+if [ "${FORK:-0}" != 1 ]; then
+  python3 - "$W/proof.log" <<'PY'
+import json, re, sys, datetime
+m = re.search(r'^GASLESS LIVE PROOF OK: (0x[0-9a-fA-F]{64}) sent by (0x[0-9a-fA-F]{40})', open(sys.argv[1]).read(), re.M)
+json.dump({"tx": m.group(1), "sender": m.group(2), "payrun": "0x1447B820a51bb83FC58fB13BF3b8c791361C682b", "run": 3, "action": "reject",
+           "approver_gas_wei": 0, "date": datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')}, open('e2e/testnet_gasless.json', 'w'), indent=1)
+print('wrote e2e/testnet_gasless.json')
+PY
+fi
