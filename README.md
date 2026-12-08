@@ -167,6 +167,12 @@ implementation (`0xBAC849bB641841b44E965fB01A4Bf5F074f84b4D`), Kernel's ECDSA va
 - The agent stages a run; it cannot execute it. A second UserOperation from the account executes the run and pays the registered wallet.
 - A UserOperation signed by any other key is refused by the EntryPoint (`AA24 signature error`), and the owner's signing key on its own
   cannot call PayRun: only the account can. (Planted control: signing the pay UserOperation with a stranger's key turns the test red.)
+- **Approving costs the approver no gas.** On the approval page the owner's key only *signs* the UserOperation; the page hands it to
+  Aevum's own ERC-4337 bundler (`https://bundler.qday.info`, `eth_sendUserOperation`), which sends it, and the treasury account pays the gas
+  from its own tQDAY. The person approving needs no tQDAY at all. If the bundler refuses an operation, the page says so and falls back to
+  sending `handleOps` from the connected wallet. Fork test with a local stand-in bundler: `e2e/page_fork_gasless.sh` (the owner key's
+  balance must not change and every owner transaction must come from the bundler; `BUNDLER_MODE=refuse EXPECT=fallback` is the planted
+  control). Testnet proof: `e2e/gasless_live_proof.sh`, recorded in `e2e/testnet_gasless.json`.
 
 ## Safety and controls
 | Risk | Control | Where |
