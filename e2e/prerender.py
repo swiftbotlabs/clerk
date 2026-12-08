@@ -77,6 +77,7 @@ def snippet(text, value) -> str:
 def slip(it: dict, hold: dict | None = None) -> str:
     p, e = it["proposed"], it.get("evidence") or {}
     verdict = ('<span class="verdict v-hold">Registered wallet, on hold</span>' if hold and str(it.get("agent_id")) == hold["agent"]
+               else '<span class="verdict v-test">Test line, staged by a script</span>' if e.get("note")
                else '<span class="verdict v-ok">Payee confirmed</span>')
     src = (f'<div class="src"><div>{esc(e["note"])}</div></div>' if e.get("note") else
            f'<div class="src">{snippet(e.get("amount"), p["amount"])}{snippet(e.get("reference"), p["reference"])}{snippet(e.get("due_date"), p.get("due_date"))}</div>')

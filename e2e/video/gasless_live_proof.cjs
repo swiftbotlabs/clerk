@@ -40,6 +40,18 @@ const runStatus = async () => { const d = await rpc('eth_call', [{ to: PAYRUN, d
       return await rpc(method, params || []);
     });
     await ctx.addInitScript(() => { window.ethereum = { request: async ({ method, params }) => window.__wallet(method, params), on() {}, removeListener() {} }; });
+    // RPC_LAG=<s> (fork rehearsal only): the page's RPC answers eth_getTransactionReceipt with null for <s> seconds after the first ask,
+    // like a public node that has not seen a block the bundler's node already mined (the 08 Dec live status-line timeout).
+    const LAG = Number(process.env.RPC_LAG || 0);
+    if (LAG && CHAIN === '440050') { let first = 0, lagged = 0;
+      await ctx.route('http://127.0.0.1:8555/**', async (route) => {
+        const req = route.request(); let body = null; try { body = JSON.parse(req.postData() || 'null'); } catch {}
+        const one = (m) => m && m.method === 'eth_getTransactionReceipt';
+        if (body && !Array.isArray(body) && one(body)) { first = first || Date.now();
+          if (Date.now() - first < LAG * 1000) { lagged++; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ jsonrpc: '2.0', id: body.id, result: null }) }); } }
+        return route.continue();
+      });
+      process.on('exit', () => console.log(`rpc lag: ${lagged} receipt read(s) answered null for ${LAG} s`)); }
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
     await p.goto(PAGE); await p.waitForSelector(art, { state: 'attached', timeout: 120000 });
     // 1208-1045 fix: since the r16 switch, 0x1447 runs render inside the closed "History" toggle; open it (the page also honours #history)
@@ -48,7 +60,7 @@ const runStatus = async () => { const d = await rpc('eth_call', [{ to: PAYRUN, d
     await p.click('#connect'); await p.waitForFunction(() => /signer/.test(document.querySelector('#net').innerText), null, { timeout: 30000 });
     console.log('net:', await p.innerText('#net'));
     await p.click(`${art} button[data-act="reject"]`);
-    await p.waitForFunction((sel) => /Rejected\.|Not sent|cancelled/.test(document.querySelector(sel)?.innerText || ''), `${art} .slip.status`, { timeout: 180000 });
+    await p.waitForFunction((sel) => /Rejected\.|Not sent|cancelled/.test(document.querySelector(sel)?.innerText || ''), `${art} .slip.status`, { timeout: 300000 });
     const note = await p.$eval(`${art} .slip.status`, (e) => e.innerText); console.log('note:', note.slice(0, 220));
     const hash = (note.match(/0x[0-9a-fA-F]{64}/) || [])[0] || (await p.$$eval(`${art} a`, (as) => as.map((a) => a.href).find((h) => /\/tx\/0x/.test(h)) || '')).split('/tx/')[1];
     await p.screenshot({ path: OUT + '/gasless_live_proof.png', fullPage: true });
@@ -63,5 +75,5 @@ const runStatus = async () => { const d = await rpc('eth_call', [{ to: PAYRUN, d
     if (!/your key paid none/.test(note)) fail('note does not say the key paid no gas');
     if (errors.length) fail('page errors: ' + errors.join(' | '));
     console.log(process.exitCode ? 'GASLESS LIVE PROOF FAILED' : `GASLESS LIVE PROOF OK: ${hash} sent by ${tx.from}, approver key spent 0 gas`);
-  } catch (e) { fail(String(e)); } finally { await b.close(); }
+  } catch (e) { fail(String(e)); try { const pg = b.contexts()[0]?.pages()[0]; if (pg) { console.log('slip at failure: ' + (await pg.$eval(`article[data-key="${PAYRUN.slice(2, 10).toLowerCase()}-${RUN}"] .slip.status`, (x) => x.innerText).catch(() => '(none)')).slice(0, 300)); await pg.screenshot({ path: OUT + '/gasless_live_proof_fail.png', fullPage: true }); } } catch {} } finally { await b.close(); }
 })();

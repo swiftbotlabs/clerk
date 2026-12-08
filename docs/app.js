@@ -73,20 +73,30 @@ async function viaSmartAccount(owner, target, inner, said = () => {}) {
       op.signature = await wallet.signMessage({ account, message: { raw: userOpHash } });
       const wire = { sender: owner, nonce: hx(nonce), callData, callGasLimit: hx(g.call), verificationGasLimit: hx(g.verif),
         preVerificationGas: hx(g.pre), maxFeePerGas: hx(g.fee), maxPriorityFeePerGas: hx(g.prio), signature: op.signature };
-      let uoh = null;
+      let uoh = null; const from = await pub().getBlockNumber().catch(() => null);
       try { uoh = await bundlerRpc(url, 'eth_sendUserOperation', [wire, EP]); }
       catch (e) { said('Aevum\'s bundler refused it (' + (e.message || e) + '); sending it from your wallet instead (costs your wallet gas).'); }
       if (uoh) {
         said('Signed. Aevum\'s bundler is sending it; the treasury account pays the gas, your key pays none.');
-        for (let i = 0; i < 60; i++) {
+        // Wait for it from two sides: the bundler's receipt, and the EntryPoint's UserOperationEvent on the chain itself (a bundler's
+        // receipt index can lag behind its own block; 08 Dec live run).
+        for (let i = 0; i < 90; i++) {
           const rc = await bundlerRpc(url, 'eth_getUserOperationReceipt', [uoh]).catch(() => null);
           if (rc && rc.receipt) {
             if (!(rc.success === true || rc.success === '0x1' || rc.success === 1)) throw new Error('the smart account refused the call (nothing was paid)');
             gaslessTx.add(String(rc.receipt.transactionHash).toLowerCase()); return rc.receipt.transactionHash;
           }
+          if (from != null && /^0x[0-9a-fA-F]{64}$/.test(String(uoh))) {
+            const logs = await pub().request({ method: 'eth_getLogs', params: [{ address: EP, topics: [OP_EVENT, uoh], fromBlock: hx(from > 5n ? from - 5n : 0n), toBlock: 'latest' }] }).catch(() => []);
+            const ev = (logs || [])[0];
+            if (ev && ev.transactionHash) {
+              if (BigInt('0x' + ev.data.slice(2 + 64, 2 + 128)) !== 1n) throw new Error('the smart account refused the call (nothing was paid)');
+              gaslessTx.add(String(ev.transactionHash).toLowerCase()); return ev.transactionHash;
+            }
+          }
           await new Promise((r) => setTimeout(r, 2000));
         }
-        throw new Error('the bundler accepted it but it is not on chain after 2 minutes (UserOperation ' + String(uoh).slice(0, 18) + '…); reload to see it');
+        throw new Error('the bundler accepted it but it is not on chain after 3 minutes (UserOperation ' + String(uoh).slice(0, 18) + '…); reload to see it');
       }
     }
   }
@@ -142,7 +152,9 @@ function snippet(text, value) {
 }
 function slip(it, hold) {
   const p = it.proposed, e = it.evidence || {};
-  const verdict = hold && String(it.agent_id) === hold.agent ? '<span class="verdict v-hold">Registered wallet, on hold</span>' : '<span class="verdict v-ok">Payee confirmed</span>';
+  // a line a test script staged (no invoice document) is labelled as such, so an approver never mistakes it for a real invoice
+  const verdict = hold && String(it.agent_id) === hold.agent ? '<span class="verdict v-hold">Registered wallet, on hold</span>'
+    : e.note ? '<span class="verdict v-test">Test line, staged by a script</span>' : '<span class="verdict v-ok">Payee confirmed</span>';
   const src = e.note ? `<div class="src"><div>${esc(e.note)}</div></div>`
     : `<div class="src">${snippet(e.amount, p.amount)}${snippet(e.reference, p.reference)}${snippet(e.due_date, p.due_date)}</div>`;
   return `<div class="slip"><div class="who">${esc(it.registered_name)} <span class="id">agent #${esc(it.agent_id)}</span></div>
@@ -277,7 +289,9 @@ document.addEventListener('click', async (ev) => {
     }
     if (!/^0x[0-9a-fA-F]{64}$/.test(String(hash))) throw new Error('the wallet returned something that is not a transaction hash');
     const ex = CHAINS[chainId]?.explorer;
-    const rc = await pub().getTransactionReceipt({ hash });
+    let rc = null;   // the page's RPC may not have the block the bundler saw yet: ask again for up to 2 minutes
+    for (let i = 0; i < 60 && !rc; i++) { rc = await pub().getTransactionReceipt({ hash }).catch(() => null); if (!rc) await new Promise((r) => setTimeout(r, 2000)); }
+    if (!rc) throw new Error('sent (transaction ' + String(hash).slice(0, 18) + '…) but this page\'s RPC has not seen it after 2 minutes; reload to see the new status');
     const blocked = rc.logs.some((l) => l.address.toLowerCase() === payrun.toLowerCase() && l.topics[0] === BLOCKED_TOPIC);
     notes[k] = (fn === 'execute' ? (blocked ? 'Not paid: the payee hold blocked it. Nothing moved. ' : 'Paid. ')
       : fn === 'confirmPayee' ? 'Payee confirmed (logged on chain). You can now approve and pay. ' : 'Rejected. Nothing was paid. ') + (gaslessTx.has(String(hash).toLowerCase()) ? 'Sent by Aevum\'s bundler; the treasury account paid the gas, your key paid none. ' : '') + (ex ? `<a href="${ex}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : 'Transaction ' + esc(hash));

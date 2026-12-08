@@ -7,7 +7,10 @@
 set -euo pipefail; cd "$(dirname "$0")/.."
 KEYS=${KEYS:?testnet keys (owner)}
 REPORT=${REPORT:-$( [ -f e2e/reports/report-v3page-reg1.json ] && echo e2e/reports/report-v3page-reg1.json || echo e2e/reports/report-v3page.json )}
-grep -qi '"payrun": *"0x1447b820a51bb83fc58fb13bf3b8c791361c682b"' "$REPORT" || { echo "REFUSED: $REPORT is not the 0x1447 report"; exit 1; }
+PAYRUN=${PAYRUN:-0x1447B820a51bb83FC58fB13BF3b8c791361C682b}; export PAYRUN RUN=${RUN:-3}
+# another target (e.g. the page's own held run) is for FORK rehearsals only: on testnet this script may only touch the retired 0x1447 run 3
+[ "${FORK:-0}" = 1 ] || [ "$(echo "$PAYRUN" | tr A-F a-f)" = 0x1447b820a51bb83fc58fb13bf3b8c791361c682b ] || { echo "REFUSED: PAYRUN override is fork-only"; exit 1; }
+grep -qi "\"payrun\": *\"$PAYRUN\"" "$REPORT" || { echo "REFUSED: $REPORT is not the $PAYRUN report"; exit 1; }
 PORTS="8918"; [ "${FORK:-0}" = 1 ] && PORTS="8918 8555 8917"
 for port in $PORTS; do ! ss -ltn | grep -q ":$port " || { echo "port $port busy"; exit 1; }; done
 W=e2e/work/gasless-live; rm -rf "$W"; mkdir -p "$W"; cp -r docs "$W/docs"; cp "$REPORT" "$W/docs/report-reg1.json"

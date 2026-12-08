@@ -1,7 +1,7 @@
 // Local stand-in for Aevum's ERC-4337 bundler (bundler.qday.info, Rundler, EntryPoint v0.7) for fork tests ONLY: it listens on
 // 127.0.0.1:${PORT} and talks only to the local anvil fork. eth_sendUserOperation: checks the fee floor and the pre-verification gas,
 // simulates handleOps with eth_call (a bad signature -> an error like Rundler's "validation reverted: AA2x"), then submits handleOps
-// from its own impersonated address (BUNDLER) so the test can see who paid the gas. MODE=refuse answers every send with an error.
+// from its own impersonated address (BUNDLER) so the test can see who paid the gas. MODE=refuse answers every send with an error; MODE=noreceipt sends but never answers eth_getUserOperationReceipt.
 //   PORT=8917 RPC=http://127.0.0.1:8555 node sandbox/mock_bundler.mjs
 import http from 'node:http';
 import { createPublicClient, http as vhttp, encodeFunctionData, encodePacked, parseAbi, decodeEventLog } from 'viem';
@@ -44,7 +44,7 @@ http.createServer(async (req, res) => {
     if (j.method === 'rundler_maxPriorityFeePerGas') out = { result: '0x' + FLOOR.toString(16) };
     else if (j.method === 'eth_supportedEntryPoints') out = { result: [EP] };
     else if (j.method === 'eth_sendUserOperation') out = { result: await send(j.params[0]) };
-    else if (j.method === 'eth_getUserOperationReceipt') out = { result: receipts.get(j.params[0]) || null };
+    else if (j.method === 'eth_getUserOperationReceipt') out = { result: MODE === 'noreceipt' ? null : (receipts.get(j.params[0]) || null) };   // noreceipt: a bundler whose receipt index lags
     else out = { error: { code: -32601, message: 'method not found' } };
   } catch (e) { log('error', e.message.slice(0, 160)); out = { error: { code: -32500, message: e.message.slice(0, 300) } }; }
   res.writeHead(200, h); res.end(JSON.stringify({ jsonrpc: '2.0', id, ...out }));
