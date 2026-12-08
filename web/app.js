@@ -29,8 +29,11 @@ function holdText(reason, name, payee, releaseAt) {
     ? `<strong>Payment held.</strong> This run was staged while ${esc(name)}'s wallet ${esc(short(payee))} was still on hold, so waiting won't release it. Check the wallet with the vendor on a number you already have, then confirm the payee, or reject the run.`
     : `<strong>Can't be paid.</strong> ${esc(name)}'s registered wallet changed after this run was staged. Reject it; the clerk stages it again and the new wallet is held.`;
 }
-// The owner may be an ERC-4337 smart account (Kernel v3.1 on Aevum): then the connected wallet is its signing key, signs a
-// UserOperation, and submits it to Aevum's EntryPoint v0.7 itself.
+// The owner may be an ERC-4337 smart account (Kernel v3.1 on Aevum): then the connected wallet is its signing key and signs a
+// UserOperation. GASLESS for the approver: the signed UserOperation goes to Aevum's own bundler (eth_sendUserOperation), which
+// submits it; the gas is paid by the smart account (the treasury) from its own tQDAY, so the approver's key needs no gas at all.
+// Only if the bundler refuses it before accepting it does the page fall back to sending handleOps from the connected wallet
+// (that path costs the connected wallet gas, and the page says so).
 const EP = '0x0000000071727De22E5E9d8BAf0edAc6f37da032';
 const KECDSA = '0x845ADb2C711129d4f3966735eD98a9F09fC4cE57';   // Kernel's ECDSA validator on Aevum (holds the account's signer)
 const OP = '(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData,bytes signature)';
@@ -39,10 +42,54 @@ const EP_ABI = parseAbi([`function getUserOpHash(${OP} op) view returns (bytes32
 const KERNEL_ABI = parseAbi(['function execute(bytes32 mode, bytes executionCalldata)']);
 const ECDSA_ABI = parseAbi(['function ecdsaValidatorStorage(address account) view returns (address owner)']);
 const OP_EVENT = '0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f'; // UserOperationEvent
-async function viaSmartAccount(owner, target, inner) {
+const hx = (n) => '0x' + BigInt(n).toString(16);
+async function bundlerRpc(url, method, params) {
+  const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const j = await r.json(); if (j.error) throw new Error(String(j.error.message || 'bundler error').slice(0, 200)); return j.result;
+}
+// Gas for the bundled UserOperation, mirroring the op QDay's bundler accepted on 20 Nov (e2e/kernel.sh kernel_op_bundler: estimate x1.3):
+// verification 150k (Kernel + ECDSA validator), call = eth_estimateGas of the inner call from the account x1.3 + 20k (the estimate already counts 21k intrinsic gas), pre-verification 70k
+// + 16 per calldata byte over 36 (the bundler's minimum grows with calldata), priority fee = the bundler's floor + 25%.
+async function bundledGas(url, owner, target, inner) {
+  let call = 600000n;
+  try { call = (await pub().estimateGas({ account: owner, to: target, data: inner })) * 13n / 10n + 20000n; } catch {}
+  const prio = BigInt(await bundlerRpc(url, 'rundler_maxPriorityFeePerGas', [])) * 5n / 4n;
+  let base = 0n; try { base = (await pub().getBlock()).baseFeePerGas || 0n; } catch {}
+  const extra = BigInt(Math.max(0, (inner.length - 2) / 2 - 36));
+  return { verif: 150000n, call, pre: 70000n + 16n * extra, prio, fee: 2n * base + prio };
+}
+async function viaSmartAccount(owner, target, inner, said = () => {}) {
   const callData = encodeFunctionData({ abi: KERNEL_ABI, functionName: 'execute', args: ['0x' + '00'.repeat(32),
     encodePacked(['address', 'uint256', 'bytes'], [target, 0n, inner])] });
   const nonce = await pub().readContract({ address: EP, abi: EP_ABI, functionName: 'getNonce', args: [owner, 0n] });
+  const url = CHAINS[chainId]?.bundler;
+  if (url) {
+    let g = null;
+    try { g = await bundledGas(url, owner, target, inner); } catch (e) { said('Aevum\'s bundler did not answer (' + (e.message || e) + '); sending it from your wallet instead (costs your wallet gas).'); }
+    if (g) {
+      const op = { sender: owner, nonce, initCode: '0x', callData, accountGasLimits: encodePacked(['uint128', 'uint128'], [g.verif, g.call]),
+        preVerificationGas: g.pre, gasFees: encodePacked(['uint128', 'uint128'], [g.prio, g.fee]), paymasterAndData: '0x', signature: '0x' };
+      const userOpHash = await pub().readContract({ address: EP, abi: EP_ABI, functionName: 'getUserOpHash', args: [op] });
+      op.signature = await wallet.signMessage({ account, message: { raw: userOpHash } });
+      const wire = { sender: owner, nonce: hx(nonce), callData, callGasLimit: hx(g.call), verificationGasLimit: hx(g.verif),
+        preVerificationGas: hx(g.pre), maxFeePerGas: hx(g.fee), maxPriorityFeePerGas: hx(g.prio), signature: op.signature };
+      let uoh = null;
+      try { uoh = await bundlerRpc(url, 'eth_sendUserOperation', [wire, EP]); }
+      catch (e) { said('Aevum\'s bundler refused it (' + (e.message || e) + '); sending it from your wallet instead (costs your wallet gas).'); }
+      if (uoh) {
+        said('Signed. Aevum\'s bundler is sending it; the treasury account pays the gas, your key pays none.');
+        for (let i = 0; i < 60; i++) {
+          const rc = await bundlerRpc(url, 'eth_getUserOperationReceipt', [uoh]).catch(() => null);
+          if (rc && rc.receipt) {
+            if (!(rc.success === true || rc.success === '0x1' || rc.success === 1)) throw new Error('the smart account refused the call (nothing was paid)');
+            gaslessTx.add(String(rc.receipt.transactionHash).toLowerCase()); return rc.receipt.transactionHash;
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        throw new Error('the bundler accepted it but it is not on chain after 2 minutes (UserOperation ' + String(uoh).slice(0, 18) + '…); reload to see it');
+      }
+    }
+  }
   const op = { sender: owner, nonce, initCode: '0x', callData, accountGasLimits: encodePacked(['uint128', 'uint128'], [600000n, 600000n]),
     preVerificationGas: 60000n, gasFees: encodePacked(['uint128', 'uint128'], [1000000000n, 1000000000n]), paymasterAndData: '0x', signature: '0x' };
   const userOpHash = await pub().readContract({ address: EP, abi: EP_ABI, functionName: 'getUserOpHash', args: [op] });
@@ -53,10 +100,11 @@ async function viaSmartAccount(owner, target, inner) {
   if (!ev || BigInt('0x' + ev.data.slice(2 + 64, 2 + 128)) !== 1n) throw new Error('the smart account refused the call (nothing was paid)');
   return hash;
 }
+const gaslessTx = new Set();   // tx hashes that went through the bundler (the note says the approver paid no gas)
 const AEVUM = { chainId: '0xabe5', chainName: 'Aevum testnet', rpcUrls: ['https://rpc-test.qday.info'],
   nativeCurrency: { name: 'tQDAY', symbol: 'tQDAY', decimals: 18 }, blockExplorerUrls: ['https://explorer-test.qday.info'] };
-const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info' },
-                 440050: { name: 'Aevum fork (local)', rpc: 'http://127.0.0.1:8555', explorer: null } };
+const CHAINS = { 44005: { name: 'Aevum testnet', rpc: 'https://rpc-test.qday.info', explorer: 'https://explorer-test.qday.info', bundler: 'https://bundler.qday.info' },
+                 440050: { name: 'Aevum fork (local)', rpc: 'http://127.0.0.1:8555', explorer: null, bundler: 'http://127.0.0.1:8917' } };
 const STATUS = ['Could not read this run from the chain', 'Waiting for your approval', 'Paid', 'Rejected'];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -222,7 +270,7 @@ document.addEventListener('click', async (ev) => {
     let hash;
     if ((await pub().getBytecode({ address: owner }))?.length > 2) {   // smart-account owner: sign a UserOperation
       out.textContent += ' (signing for the smart account ' + short(owner) + ')';
-      hash = await viaSmartAccount(owner, payrun, encodeFunctionData({ abi: ABI, functionName: fn, args }));
+      hash = await viaSmartAccount(owner, payrun, encodeFunctionData({ abi: ABI, functionName: fn, args }), (m) => { out.textContent = m; });
     } else {
       hash = await wallet.writeContract({ account, chain: null, address: payrun, abi: ABI, functionName: fn, args, type: 'legacy' });
       await pub().waitForTransactionReceipt({ hash });
@@ -232,7 +280,7 @@ document.addEventListener('click', async (ev) => {
     const rc = await pub().getTransactionReceipt({ hash });
     const blocked = rc.logs.some((l) => l.address.toLowerCase() === payrun.toLowerCase() && l.topics[0] === BLOCKED_TOPIC);
     notes[k] = (fn === 'execute' ? (blocked ? 'Not paid: the payee hold blocked it. Nothing moved. ' : 'Paid. ')
-      : fn === 'confirmPayee' ? 'Payee confirmed (logged on chain). You can now approve and pay. ' : 'Rejected. Nothing was paid. ') + (ex ? `<a href="${ex}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : 'Transaction ' + esc(hash));
+      : fn === 'confirmPayee' ? 'Payee confirmed (logged on chain). You can now approve and pay. ' : 'Rejected. Nothing was paid. ') + (gaslessTx.has(String(hash).toLowerCase()) ? 'Sent by Aevum\'s bundler; the treasury account paid the gas, your key paid none. ' : '') + (ex ? `<a href="${ex}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : 'Transaction ' + esc(hash));
     await render();
   } catch (e) {
     out.textContent = plainError(e);
