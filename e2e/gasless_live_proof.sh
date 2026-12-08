@@ -25,7 +25,7 @@ grep -q "bundler.qday.info" "$W/docs/app.js" || { echo "REFUSED: the built page 
 python3 -m http.server 8918 --bind 127.0.0.1 --directory "$W/docs" >/dev/null 2>&1 & HP=$!
 sleep 1
 NODE_PATH=${NODE_PATH:-/data/motion/node_modules:$PWD/sandbox/node_modules} CHROME_BIN=${CHROME_BIN:-/usr/bin/google-chrome} KEYS="$KEYS" OUT="$W" \
-  PAGE_URL="http://127.0.0.1:8918/$Q" node e2e/video/gasless_live_proof.cjs | tee "$W/proof.log"
+  PAGE_URL="http://127.0.0.1:8918/$Q#history" node e2e/video/gasless_live_proof.cjs | tee "$W/proof.log"
 grep -q '^GASLESS LIVE PROOF OK' "$W/proof.log"
 # real testnet only: record the proof for README / fill_v16.py
 if [ "${FORK:-0}" != 1 ]; then

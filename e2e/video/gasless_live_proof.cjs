@@ -4,7 +4,7 @@
 // The page signs the UserOperation with the owner key (in this process, never printed) and hands it to Aevum's bundler. The wallet shim
 // REFUSES eth_sendTransaction, so the only way this can succeed is the bundler path. Checks: run 3 Rejected on chain, the tx was sent
 // by someone other than the owner's key, the owner key's tQDAY balance is unchanged, the page note says the key paid no gas.
-//   PAGE_URL=http://127.0.0.1:8918/?report=report-reg1.json KEYS=... node e2e/video/gasless_live_proof.cjs
+//   PAGE_URL=http://127.0.0.1:8918/?report=report-reg1.json#history KEYS=... node e2e/video/gasless_live_proof.cjs
 // Rehearsal on a fork: CHAIN=440050 (page ?chain=440050, RPC http://127.0.0.1:8555, mock bundler on 8917).
 const { chromium } = require('playwright');
 const { privateKeyToAccount } = require('viem/accounts');
@@ -41,7 +41,10 @@ const runStatus = async () => { const d = await rpc('eth_call', [{ to: PAYRUN, d
     });
     await ctx.addInitScript(() => { window.ethereum = { request: async ({ method, params }) => window.__wallet(method, params), on() {}, removeListener() {} }; });
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
-    await p.goto(PAGE); await p.waitForSelector(art, { timeout: 120000 });
+    await p.goto(PAGE); await p.waitForSelector(art, { state: 'attached', timeout: 120000 });
+    // 1208-1045 fix: since the r16 switch, 0x1447 runs render inside the closed "History" toggle; open it (the page also honours #history)
+    await p.evaluate(() => { const d = document.getElementById('history'); if (d) d.open = true; });
+    await p.waitForSelector(art, { timeout: 30000 });
     await p.click('#connect'); await p.waitForFunction(() => /signer/.test(document.querySelector('#net').innerText), null, { timeout: 30000 });
     console.log('net:', await p.innerText('#net'));
     await p.click(`${art} button[data-act="reject"]`);
