@@ -161,6 +161,31 @@ class Render(unittest.TestCase):
         self.assertNotIn('id="history"', page0, "control: no PayRunV3 pinned, no history toggle")
         self.assertEqual(head0, "1 held payment to confirm or reject")
 
+    def test_v3_pinned_earlier_checks_are_labelled_history_not_counted(self):
+        """r19 (judge 40ce70eb): with PayRunV3 pinned, a look-alike HOLD and a BLOCK from the PayRun pass are labelled with that pass's
+        run as history and not counted in the headline; script-staged lines say so. Control: unpinned, the look-alike is counted."""
+        tmp = Path(tempfile.mkdtemp()) / "v3.json"
+        tmp.write_text(json.dumps({"payrun_v3": V3, "registry": "0x428981983c3aa672c27ea5a469e2d0e37dc646a1"}))
+        old = prerender.V3PAGE
+        runs = {(V1, 3): (2, NOW - 100), (V2, 1): (3, NOW - 100), (V3, 2): (1, NOW - 100)}
+        can = {(V3, 2): (False, 0, 2, NOW + 999)}
+        stop = dict(LOOKALIKE, decision="BLOCK", cop="MATCH", file="r.txt", proposed={"vendor": "Acme Supplies Ltd", "amount": "0.90", "currency": "tUSD8"})
+        v1 = [item(3, 1698, "Acme Supplies Ltd", "250000", "INV-1006"), LOOKALIKE, stop]
+        v2 = [item(1, 1699, "Globex Logistics", "100000", "G-80", "Staged by a demo script")]
+        v3 = [item(2, 1, "Acme Supplies Ltd", "50000", "INV-3002", None)]
+        try:
+            prerender.V3PAGE = tmp
+            page, head, text = self.render(FakeChain(runs, can), v1, v2, v3)
+            self.assertEqual(head, "1 held payment to confirm or reject", "history look-alike is not counted")
+            self.assertEqual(text.count("Clerk pass that staged PayRun run 3 (earlier contract, history: nothing to do)"), 2)
+            self.assertIn("Nothing waiting.", text); self.assertIn("Nothing stopped.", text)
+            self.assertIn("Test line, staged by a script", text)
+        finally:
+            prerender.V3PAGE = old
+        _, head0, text0 = self.render(FakeChain(runs, can), v1, v2, None)
+        self.assertIn("1 invoice to check", head0, "control: unpinned, the look-alike counts")
+        self.assertIn("Clerk pass that staged PayRun run 3", text0); self.assertNotIn("earlier contract, history: nothing", text0)
+
     def test_lookalike_alone_is_not_nothing_waiting(self):
         chain = FakeChain({(V1, 3): (2, NOW - 100)}, {})
         _, head, _ = self.render(chain, [item(3, 1698, "Acme Supplies Ltd", "450000", "INV-1"), LOOKALIKE], None)

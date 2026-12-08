@@ -212,16 +212,23 @@ async function render() {
       ${hold ? `<div class="slip"><div class="held" role="alert">${hold.text}</div></div>` : ''}${its.map((it) => slip(it, hold)).join('')}<div class="slip status" id="tx-${k}" aria-live="polite" ${notes[k] ? '' : 'hidden'}>${notes[k] || ''}</div></article>`]);
   }
   const other = (dec) => items.filter((i) => i.decision === dec || (dec === 'HOLD' && i.decision === 'PAYABLE' && i.skip && !i.run_id && String(i.skip).startsWith('over')));
-  c.check = other('HOLD').length;
+  // r19: each checked/stopped invoice names the clerk pass (contract + run) it came from; once PayRunV3 is pinned, items from passes on
+  // earlier contracts are history: listed after the current ones, labelled, and never counted in the headline (judge 40ce70eb)
+  const isHistItem = (i) => Boolean(V3_PAGE) && cname(i.payrun) !== 'PayRunV3';
+  const ctxOf = (i) => { const rids = [...new Set(items.filter((x) => x.payrun === i.payrun && x.run_id).map((x) => x.run_id))].sort((a, b) => a - b);
+    return `Clerk pass that staged ${cname(i.payrun)}${rids.length === 1 ? ' run ' + rids[0] : rids.length ? ' runs ' + rids.join(', ') : ''}` + (isHistItem(i) ? ' (earlier contract, history: nothing to do)' : ''); };
+  c.check = other('HOLD').filter((i) => !isHistItem(i)).length;
   $('#headline').textContent = headline(c);
   const wasOpen = Boolean(document.getElementById('history')?.open) || location.hash === '#history';
   const histHtml = hist.length ? `<details class="history" id="history"${wasOpen ? ' open' : ''}><summary>History: ${plural(hist.length, 'run', 'runs')} on the earlier PayRun and PayRunV2 contracts (${histOpen ? plural(histOpen, 'still open', 'still open') : 'none can pay any more'})</summary>${hist.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('')}</details>` : '';
   $('#runs').innerHTML = (parts.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('') || '<p class="empty">The clerk staged nothing this time.</p>') + histHtml;
   if (reports.some((r) => !trusted(r.payrun))) $('#runs').insertAdjacentHTML('afterbegin', '<p class="empty" role="alert">This report names a contract that is not one of Clerk\'s deployed PayRuns, so it is shown read-only.</p>');
   const card = (i, cls, label) => `<div class="item"><span class="verdict ${cls}">${label}</span> <strong>${esc(i.proposed.vendor || i.file)}</strong>
-    ${i.proposed.amount ? ' · <span class="nw">' + esc(i.proposed.amount) + ' ' + esc(i.proposed.currency || '') + '</span>' : ''}<ul>${[...(i.reasons || []), ...(i.warnings || []), ...(i.skip ? [i.skip] : [])].map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
-  $('#hold').innerHTML = other('HOLD').map((i) => card(i, 'v-hold', i.decision === 'PAYABLE' ? 'Over the clerk\'s limit' : i.cop === 'CLOSE_MATCH' ? 'Name is close, not exact' : i.cop === 'NO_MATCH' ? 'Unknown vendor' : 'Not found in the invoice')).join('') || '<p class="empty">Nothing waiting.</p>';
-  $('#stop').innerHTML = other('BLOCK').map((i) => card(i, 'v-stop', 'Stopped')).join('') || '<p class="empty">Nothing stopped.</p>';
+    ${i.proposed.amount ? ' · <span class="nw">' + esc(i.proposed.amount) + ' ' + esc(i.proposed.currency || '') + '</span>' : ''}<div class="ctx">${esc(ctxOf(i))}</div><ul>${[...(i.reasons || []), ...(i.warnings || []), ...(i.skip ? [i.skip] : [])].map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  const section = (dec, cls, label, empty) => { const all = other(dec), cur = all.filter((i) => !isHistItem(i)), old = all.filter(isHistItem);
+    return (cur.map((i) => card(i, cls, label(i))).join('') || `<p class="empty">${empty}${old.length ? ' (Below: earlier passes, for the record.)' : ''}</p>`) + old.map((i) => card(i, cls, label(i))).join(''); };
+  $('#hold').innerHTML = section('HOLD', 'v-hold', (i) => (i.decision === 'PAYABLE' ? 'Over the clerk\'s limit' : i.cop === 'CLOSE_MATCH' ? 'Name is close, not exact' : i.cop === 'NO_MATCH' ? 'Unknown vendor' : 'Not found in the invoice'), 'Nothing waiting.');
+  $('#stop').innerHTML = section('BLOCK', 'v-stop', () => 'Stopped', 'Nothing stopped.');
 }
 // Plain-language wallet state: which network, and whether this key can sign for the PayRun owner.
 async function whoAmI() {

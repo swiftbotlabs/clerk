@@ -150,11 +150,12 @@ def headline(c: dict) -> str:
     return s[0].upper() + s[1:]
 
 
-def card(i: dict, cls: str, label: str) -> str:
+def card(i: dict, cls: str, label: str, ctx: str = "") -> str:
     p = i["proposed"]
     amt = f' · <span class="nw">{esc(p["amount"])} {esc(p.get("currency", ""))}</span>' if p.get("amount") else ""
     lis = "".join(f"<li>{esc(r)}</li>" for r in [*(i.get("reasons") or []), *(i.get("warnings") or []), *([i["skip"]] if i.get("skip") else [])])
-    return f'<div class="item"><span class="verdict {cls}">{label}</span> <strong>{esc(p.get("vendor") or i["file"])}</strong>{amt}<ul>{lis}</ul></div>'
+    c = f'<div class="ctx">{esc(ctx)}</div>' if ctx else ""
+    return f'<div class="item"><span class="verdict {cls}">{label}</span> <strong>{esc(p.get("vendor") or i["file"])}</strong>{amt}{c}<ul>{lis}</ul></div>'
 
 
 def tx_ok(h: str) -> bool:
@@ -265,12 +266,24 @@ def main(argv: list[str]) -> int:
     def other(dec: str) -> list[dict]:
         return [i for i in items if i.get("decision") == dec or (dec == "HOLD" and i.get("decision") == "PAYABLE" and i.get("skip")
                                                                  and not i.get("run_id") and str(i["skip"]).startswith("over"))]
-    c["check"] = len(other("HOLD"))
+    # r19: each checked/stopped invoice names the clerk pass (contract + run) it came from; once PayRunV3 is pinned, items from passes on
+    # earlier contracts are history: listed after the current ones, labelled, and never counted in the headline (judge 40ce70eb)
+    def is_hist_item(i: dict) -> bool:
+        return bool(v3page()) and NAMES.get(i["payrun"].lower()) != "PayRunV3"
+    def ctx(i: dict) -> str:
+        name = NAMES.get(i["payrun"].lower(), short(i["payrun"]))
+        rids = sorted({int(x["run_id"]) for x in items if x["payrun"] == i["payrun"] and x.get("run_id")})
+        runs = (f' run {rids[0]}' if len(rids) == 1 else f' runs {", ".join(map(str, rids))}' if rids else '')
+        return f'Clerk pass that staged {name}{runs}' + (' (earlier contract, history: nothing to do)' if is_hist_item(i) else '')
+    def section(dec: str, cls: str, label, empty: str) -> str:
+        cur = [i for i in other(dec) if not is_hist_item(i)]; old = [i for i in other(dec) if is_hist_item(i)]
+        h = "".join(card(i, cls, label(i), ctx(i)) for i in cur) or f'<p class="empty">{empty}{" (Below: earlier passes, for the record.)" if old else ""}</p>'
+        return h + "".join(card(i, cls, label(i), ctx(i)) for i in old)
+    c["check"] = len([i for i in other("HOLD") if not is_hist_item(i)])
     head = headline(c)
-    hold = "".join(card(i, "v-hold", "Over the clerk's limit" if i["decision"] == "PAYABLE" else "Name is close, not exact"
-                        if i.get("cop") == "CLOSE_MATCH" else "Unknown vendor" if i.get("cop") == "NO_MATCH" else "Not found in the invoice")
-                   for i in other("HOLD")) or '<p class="empty">Nothing waiting.</p>'
-    stop = "".join(card(i, "v-stop", "Stopped") for i in other("BLOCK")) or '<p class="empty">Nothing stopped.</p>'
+    hold = section("HOLD", "v-hold", lambda i: "Over the clerk's limit" if i["decision"] == "PAYABLE" else "Name is close, not exact"
+                   if i.get("cop") == "CLOSE_MATCH" else "Unknown vendor" if i.get("cop") == "NO_MATCH" else "Not found in the invoice", "Nothing waiting.")
+    stop = section("BLOCK", "v-stop", lambda i: "Stopped", "Nothing stopped.")
     block = cast("block-number")
     stamp = datetime.now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
 
