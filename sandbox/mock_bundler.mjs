@@ -11,6 +11,7 @@ export const BUNDLER = '0x00000000000000000000000000000000b0d1e400';
 const EP = '0x0000000071727De22E5E9d8BAf0edAc6f37da032', FLOOR = 1000000000n, MIN_PVG = 45000n;
 const OP = '(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData,bytes signature)';
 const ABI = parseAbi([`function handleOps(${OP}[] ops, address beneficiary)`, `function getUserOpHash(${OP} op) view returns (bytes32)`,
+  'function getDepositInfo(address account) view returns ((uint256 deposit, bool staked, uint112 stake, uint32 unstakeDelaySec, uint48 withdrawTime) info)',
   'event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)']);
 const pub = createPublicClient({ transport: vhttp(RPC) });
 const raw = async (method, params) => { const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result; };
@@ -20,9 +21,17 @@ async function send(w) {
   const n = (k) => BigInt(w[k]);
   if (n('maxPriorityFeePerGas') < FLOOR) throw new Error('maxPriorityFeePerGas below the bundler floor');
   if (n('preVerificationGas') < MIN_PVG) throw new Error('preVerificationGas too low');
+  // r19: v0.7 paymaster fields. Like Rundler under ERC-7562, refuse a paymaster that is not staked (ours reads its own storage and
+  // the token's in validation and returns a context, which only a staked paymaster may do).
+  let pmd = '0x';
+  if (w.paymaster) {
+    const info = await pub.readContract({ address: EP, abi: ABI, functionName: 'getDepositInfo', args: [w.paymaster] });
+    if (!info.staked) throw new Error('paymaster ' + w.paymaster + ' is not staked');
+    pmd = encodePacked(['address', 'uint128', 'uint128', 'bytes'], [w.paymaster, n('paymasterVerificationGasLimit'), n('paymasterPostOpGasLimit'), w.paymasterData || '0x']);
+  }
   const op = { sender: w.sender, nonce: n('nonce'), initCode: '0x', callData: w.callData,
     accountGasLimits: encodePacked(['uint128', 'uint128'], [n('verificationGasLimit'), n('callGasLimit')]), preVerificationGas: n('preVerificationGas'),
-    gasFees: encodePacked(['uint128', 'uint128'], [n('maxPriorityFeePerGas'), n('maxFeePerGas')]), paymasterAndData: '0x', signature: w.signature };
+    gasFees: encodePacked(['uint128', 'uint128'], [n('maxPriorityFeePerGas'), n('maxFeePerGas')]), paymasterAndData: pmd, signature: w.signature };
   const data = encodeFunctionData({ abi: ABI, functionName: 'handleOps', args: [[op], BUNDLER] });
   try { await raw('eth_call', [{ from: BUNDLER, to: EP, data }, 'latest']); } catch (e) { throw new Error('validation reverted: ' + e.message); }
   const uoh = await pub.readContract({ address: EP, abi: ABI, functionName: 'getUserOpHash', args: [op] });
@@ -31,7 +40,7 @@ async function send(w) {
   const rc = await pub.waitForTransactionReceipt({ hash });
   const ev = rc.logs.filter((l) => l.address.toLowerCase() === EP.toLowerCase()).map((l) => { try { return decodeEventLog({ abi: ABI, ...l }); } catch { return null; } }).find((e) => e?.eventName === 'UserOperationEvent');
   receipts.set(uoh, { userOpHash: uoh, success: Boolean(ev?.args.success), receipt: { transactionHash: hash, status: rc.status === 'success' ? '0x1' : '0x0' } });
-  log('sent', uoh, 'tx', hash, 'success', ev?.args.success);
+  log('sent', uoh, 'tx', hash, 'success', ev?.args.success, 'paymaster', ev?.args.paymaster);
   return uoh;
 }
 http.createServer(async (req, res) => {
